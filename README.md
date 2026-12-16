@@ -1,4 +1,4 @@
-# Dynamic Time 1.0.1
+# Dynamic Time 1.0.2
 
 Painel UXP para acompanhar o tempo de edição por projeto no Adobe Premiere Pro. A janela do instalador tem três etapas: boas-vindas, licença e instalação.
 
@@ -12,6 +12,19 @@ Esta versão usa o painel da Revisão 2. A atualização mantém o identificador
 - `installer/` contém o assistente para Windows, a lógica de instalação e o script de empacotamento.
 
 No Windows, com Python 3 e o compilador C# do .NET Framework instalado, execute `python installer/build.py`. Os binários são gravados em `dist/`. O executável produzido localmente pode ter metadados de compilação diferentes dos do arquivo publicado.
+
+## Validação local
+
+- Sintaxe do painel: `node --check plugin/main.js`.
+- Regressões sem dependências: `node --test tests/persistence.test.cjs`, a partir da raiz.
+- Simulação UXP com Chrome e Playwright Python instalados: `python tests/uxp_simulado.py --stress`.
+- Instalador: `python installer/build.py`. O registro do plugin depende do agente Adobe e deve ser confirmado no Premiere.
+
+O JavaScript distribuído é editado em `plugin/main.js` e contém os módulos em um único arquivo. O CSS efetivo está em `plugin/styles.css`.
+
+A opção **Retomar ao dar play** vem desligada. Ela espera três avanços consecutivos próximos de 1× na mesma sequência em um projeto já iniciado na sessão. A posição da timeline é um indício de reprodução. O Premiere precisa ser usado para conferir esse comportamento, incluindo a troca para outro aplicativo.
+
+A gravação verifica `dados.tmp.json` antes de substituir `dados.json`. Falhas permanecem visíveis no painel e a próxima gravação pode recuperar um temporário previamente verificado. As cópias de versões anteriores do plugin feitas pelo instalador ficam em `Adobe/UXP/DynamicTimeBackups`, separadas da instalação ativa e dos dados de contagem.
 
 ## Licenças e créditos
 

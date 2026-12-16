@@ -76,7 +76,7 @@
       "use strict";
       var PAUSE_KINDS = ["inatividade", "manual", "foco"];
       function emptyData() {
-        return { version: 1, projects: {} };
+        return { version: 1, projects: {}, resumeOnPlay: false };
       }
       function emptyDay() {
         return { worked: 0, adjust: 0, pauses: { inatividade: 0, manual: 0, foco: 0 } };
@@ -84,6 +84,7 @@
       function normalize(raw) {
         const data = emptyData();
         if (!raw || typeof raw !== "object" || !raw.projects || typeof raw.projects !== "object") return data;
+        data.resumeOnPlay = raw.resumeOnPlay === true;
         for (const [key, p] of Object.entries(raw.projects)) {
           if (!p || typeof p !== "object") continue;
           const proj = {
@@ -223,7 +224,7 @@
           }
         }
         /** Troca de projeto ativo. resolved vem de identity.resolve(). */
-        setProject(resolved, wallNow) {
+        setProject(resolved, wallNow, manuallyPaused = false) {
           this.flush();
           if (!resolved || !resolved.key) {
             this.key = null;
@@ -244,7 +245,7 @@
           }
           this.sessionMs = 0;
           if (this.state === S.AGUARDANDO) this.onChange("projeto");
-          this._set(S.AGUARDANDO, "projeto");
+          this._set(manuallyPaused ? S.MANUAL : S.AGUARDANDO, "projeto");
         }
         start() {
           if (this.state !== S.AGUARDANDO) return false;
@@ -501,13 +502,9 @@
           try {
             return await folder.getEntry(name);
           } catch (e) {
-            let listed = false;
-            try {
-              if (typeof folder.getEntries === "function") listed = (await folder.getEntries()).some((en) => en && en.name === name);
-            } catch (e2) {
-              listed = false;
-            }
-            if (listed) throw e;
+            if (typeof folder.getEntries !== "function") throw e;
+            // Só trate como ausente se uma listagem bem-sucedida confirmar isso.
+            if ((await folder.getEntries()).some((entry) => entry && entry.name === name)) throw e;
             return null;
           }
         }
@@ -543,6 +540,7 @@
           this.lastError = null;
           this.loadFailed = false;
           this.mainIsOurs = false;
+          this.hasVerifiedTemp = false;
         }
         /** Examina um arquivo. state: "absent" | "valid" | "invalid" (existe mas ilegível/forma errada). */
         async _inspect(name) {
@@ -578,7 +576,10 @@
             pick = at(t) > at(b) ? [t, TMP] : [b, BAK];
           } else if (b.state === "valid") pick = [b, BAK];
           else if (t.state === "valid") pick = [t, TMP];
-          if (pick) return { data: store.normalize(pick[0].obj), source: pick[1] };
+          if (pick) {
+            this.hasVerifiedTemp = pick[1] === TMP;
+            return { data: store.normalize(pick[0].obj), source: pick[1] };
+          }
           if (m.state !== "absent" || b.state !== "absent" || t.state !== "absent") this.loadFailed = true;
           return { data: store.emptyData(), source: null };
         }
@@ -603,14 +604,18 @@
             this.pending = true;
             return this.writing;
           }
-          this.writing = this._write().finally(() => {
-            this.writing = null;
-            if (this.pending) {
-              this.pending = false;
-              this.saveNow();
-            }
-          });
+          this.writing = this._drain();
           return this.writing;
+        }
+        async _drain() {
+          try {
+            do {
+              this.pending = false;
+              await this._write();
+            } while (this.pending);
+          } finally {
+            this.writing = null;
+          }
         }
         /** Nome único de quarentena para o principal; nunca coincide com arquivo existente. */
         async _quarantineName() {
@@ -619,47 +624,37 @@
           for (let i = 1; await this.fs.exists(name); i++) name = base + "-" + i + ".json";
           return name;
         }
-        /** Só é seguro gravar direto sobre o principal se ele não existe ou é válido e foi lido sem falha. */
-        async _canOverwriteMain() {
-          if (this.loadFailed && this.mainIsOurs) return true;
-          const m = await this._inspect(MAIN);
-          return m.state === "absent" || m.state === "valid" && !this.loadFailed;
+        async _promoteVerifiedTemp() {
+          if (!(this.loadFailed && this.mainIsOurs)) {
+            const m = await this._inspect(MAIN);
+            if (m.state === "valid" && !this.loadFailed) {
+              if (await this.fs.rename(MAIN, BAK) === false) throw new Error("Principal ausente antes do backup");
+            } else if (m.state !== "absent") {
+              if (await this.fs.rename(MAIN, await this._quarantineName()) === false) {
+                throw new Error("Principal ausente antes da quarentena");
+              }
+            }
+          }
+          if (await this.fs.rename(TMP, MAIN) === false) throw new Error("TMP ausente na troca");
+          this.mainIsOurs = true;
+          this.hasVerifiedTemp = false;
         }
         async _write() {
           if (!this.getData) return;
-          const text = JSON.stringify(Object.assign({ savedAt: Date.now() }, this.getData()));
-          let stage = "tmp";
           try {
+            if (this.hasVerifiedTemp) {
+              if ((await this._inspect(TMP)).state !== "valid") throw new Error("TMP de recuperação ilegível");
+              await this._promoteVerifiedTemp();
+            }
+            const text = JSON.stringify(Object.assign({ savedAt: Date.now() }, this.getData()));
             await this.fs.write(TMP, text);
             const check = await this.fs.read(TMP);
-            if (check !== text) throw new Error("verifica\xE7\xE3o do arquivo tempor\xE1rio falhou");
-            stage = "main";
-            if (!(this.loadFailed && this.mainIsOurs)) {
-              const m = await this._inspect(MAIN);
-              if (m.state === "valid" && !this.loadFailed) {
-                await this.fs.rename(MAIN, BAK);
-              } else if (m.state !== "absent" || this.loadFailed) {
-                if (await this.fs.exists(MAIN)) {
-                  stage = "quarantine";
-                  await this.fs.rename(MAIN, await this._quarantineName());
-                  stage = "main";
-                }
-              }
-            }
-            if (await this.fs.rename(TMP, MAIN) === false) throw new Error("TMP ausente na troca");
-            this.mainIsOurs = true;
+            if (check !== text) throw new Error("Verificação do arquivo temporário falhou");
+            this.hasVerifiedTemp = true;
+            await this._promoteVerifiedTemp();
             this.lastError = null;
           } catch (e) {
             this.lastError = e;
-            if (stage === "quarantine") return;
-            try {
-              if (!await this._canOverwriteMain()) return;
-              await this.fs.write(MAIN, text);
-              this.mainIsOurs = true;
-              this.lastError = null;
-            } catch (e2) {
-              this.lastError = e2;
-            }
           }
         }
       };
@@ -691,6 +686,8 @@
           this.ppro = ppro || loadPpro();
           this.trackListeners = [];
           this.lastPositions = null;
+          this.playbackSample = null;
+          this.playbackMatches = 0;
           this.trackGen = 0;
           this.playheadGen = 0;
           this.available = !!this.ppro;
@@ -806,34 +803,60 @@
          * Lê a posição da agulha da sequência ativa e do Source Monitor.
          * Retorna true se alguma mudou desde a leitura anterior (reprodução ou movimento da agulha).
          */
+        async sampleSequence(project) {
+          try {
+            if (!project || typeof project.getActiveSequence !== "function") return null;
+            const seq = await project.getActiveSequence();
+            if (!seq || typeof seq.getPlayerPosition !== "function") return null;
+            const position = await seq.getPlayerPosition();
+            const guid = str(seq.guid);
+            return position && guid ? { guid, ticks: str(position.ticks), seconds: position.seconds } : null;
+          } catch (e) {
+            this.diag.errors++;
+            return null;
+          }
+        }
         async playheadMoved(project) {
           const p = this.ppro;
           if (!p || !project) return false;
-          const read = async () => {
-            let seqPos = "", srcPos = "";
-            try {
-              const seq = typeof project.getActiveSequence === "function" ? await project.getActiveSequence() : null;
-              if (seq && typeof seq.getPlayerPosition === "function") seqPos = str((await seq.getPlayerPosition()).ticks) + "@" + str(seq.guid);
-            } catch (e) {
-              this.diag.errors++;
-            }
-            try {
-              if (p.SourceMonitor && typeof p.SourceMonitor.getPosition === "function") srcPos = str((await p.SourceMonitor.getPosition()).ticks);
-            } catch (e) {
-            }
-            this.diag.playheadReads++;
-            return seqPos + "|" + srcPos;
-          };
           const gen = this.playheadGen;
-          const now = await read();
+          const sample = await this.sampleSequence(project);
+          let srcPos = "";
+          try {
+            if (p.SourceMonitor && typeof p.SourceMonitor.getPosition === "function") srcPos = str((await p.SourceMonitor.getPosition()).ticks);
+          } catch (e) {
+          }
+          this.diag.playheadReads++;
           if (gen !== this.playheadGen) return false;
           const before = this.lastPositions;
-          this.lastPositions = now;
-          return before !== null && now !== before;
+          this.lastPositions = { sample, srcPos };
+          if (!before) return false;
+          const sequenceMoved = sample && before.sample && sample.guid === before.sample.guid &&
+            sample.ticks !== "" && before.sample.ticks !== "" && sample.ticks !== before.sample.ticks;
+          const sourceMoved = srcPos !== "" && before.srcPos !== "" && srcPos !== before.srcPos;
+          return Boolean(sequenceMoved || sourceMoved);
+        }
+        async playbackProgressed(project, mono) {
+          const gen = this.playheadGen;
+          const sample = await this.sampleSequence(project);
+          this.diag.playheadReads++;
+          if (gen !== this.playheadGen) return false;
+          const at = mono();
+          const before = this.playbackSample;
+          this.playbackSample = sample && Number.isFinite(sample.seconds) ? { ...sample, at } : null;
+          const elapsed = before ? (at - before.at) / 1000 : 0;
+          const rate = this.playbackSample && before ? (sample.seconds - before.seconds) / elapsed : 0;
+          // Exige três avanços consecutivos próximos de 1x na mesma sequência.
+          const matches = this.playbackSample && before && sample.guid === before.guid &&
+            elapsed >= 0.6 && elapsed <= 1.6 && rate >= 0.8 && rate <= 1.2;
+          this.playbackMatches = matches ? this.playbackMatches + 1 : 0;
+          return this.playbackMatches >= 3;
         }
         resetPlayhead() {
           this.playheadGen++;
           this.lastPositions = null;
+          this.playbackSample = null;
+          this.playbackMatches = 0;
         }
       };
       module.exports = { PremiereBridge };
@@ -860,6 +883,8 @@
         [S.FOCO]: { chip: "Fora do Premiere", chipCls: "chip-cinza", time: "", foot: () => "Retoma ao voltar", btn: "Pausar", icon: "pause", action: "pause" },
         [S.SEM_PROJETO]: { chip: "Sem projeto", chipCls: "chip-cinza", time: "muted", foot: () => "Abra um projeto", btn: "Iniciar", icon: "play", action: null }
       };
+      var LOOK_PLAY = { chip: "Pausado", chipCls: "chip-ambar", time: "", foot: () => "Retoma ao dar play",
+        btn: "Retomar", icon: "play", action: "start" };
       function el(doc, tag, cls, html) {
         const e = doc.createElement(tag);
         if (cls) e.className = cls;
@@ -877,7 +902,7 @@
       }
       function asButton(e, label, onClick, role = "button") {
         e.setAttribute("role", role);
-        e.setAttribute("tabindex", role === "menuitem" ? "-1" : "0");
+        e.setAttribute("tabindex", role.indexOf("menuitem") === 0 ? "-1" : "0");
         if (label) e.setAttribute("aria-label", label);
         e.addEventListener("click", (ev) => {
           ev.stopPropagation();
@@ -908,6 +933,14 @@
           this._slotKey = null;
           this._unwatch = null;
           this._build(root);
+          this.onPointer = () => toggleClass(this.root, "por-ponteiro", true);
+          this.onKeyboard = (ev) => {
+            if (ev.key && !["Shift", "Control", "Alt", "Meta"].includes(ev.key)) {
+              toggleClass(this.root, "por-ponteiro", false);
+            }
+          };
+          this.root.addEventListener("mousedown", this.onPointer);
+          this.doc.addEventListener("keydown", this.onKeyboard, true);
           this.render();
         }
         _build(root) {
@@ -1055,6 +1088,8 @@
         }
         /** Libera observador/listener de redimensionamento (chamado ao substituir o painel). */
         destroy() {
+          this.root.removeEventListener("mousedown", this.onPointer);
+          this.doc.removeEventListener("keydown", this.onKeyboard, true);
           if (this._unwatch) {
             this._unwatch();
             this._unwatch = null;
@@ -1062,7 +1097,7 @@
         }
         _main() {
           const v = this.api.view();
-          const look = LOOK[v.state];
+          const look = v.awaitingPlay ? LOOK_PLAY : LOOK[v.state];
           if (!look.action) return;
           if (this.menuOpen) this._closeMenu(false);
           this.api[look.action]();
@@ -1092,6 +1127,11 @@
           switch (ev.key) {
             case "ArrowDown": index = (this.menuIndex + 1) % count; break;
             case "ArrowUp": index = (this.menuIndex + count - 1) % count; break;
+            case "ArrowLeft":
+            case "ArrowRight":
+              if (!this.root.classList.contains("menu-largo")) return;
+              index = (this.menuIndex + (ev.key === "ArrowRight" ? 1 : count - 1)) % count;
+              break;
             case "Home": index = 0; break;
             case "End": index = count - 1; break;
             case "Tab": this._closeMenu(); return;
@@ -1130,7 +1170,7 @@
           const v = this.api.view();
           this.timeVal.textContent = v.state === S.SEM_PROJETO ? "00:00:00" : formatHMS(v.total);
           const warn = v.saveWarning || null;
-          this.footTxt.textContent = warn || LOOK[v.state].foot(v);
+          this.footTxt.textContent = warn || (v.awaitingPlay ? LOOK_PLAY : LOOK[v.state]).foot(v);
           if (this._saveWarning !== warn) {
             this._saveWarning = warn;
             this.footTxt.title = warn || "";
@@ -1147,7 +1187,7 @@
         }
         render() {
           const v = this.api.view();
-          const look = LOOK[v.state];
+          const look = v.awaitingPlay ? LOOK_PLAY : LOOK[v.state];
           this.ver.textContent = this.api.version ? "Vers\xE3o " + this.api.version : "";
           const semProjeto = v.state === S.SEM_PROJETO;
           this.name.textContent = semProjeto ? "Nenhum projeto aberto" : v.name;
@@ -1180,13 +1220,14 @@
           menu.setAttribute("role", "menu");
           menu.setAttribute("aria-label", "Mais a\xE7\xF5es");
           this.menuItems = [];
-          const item = (label, fn) => {
+          const item = (label, fn, role = "menuitem") => {
             const i = asButton(el(d, "div", "dt-menu-item", label), null, () => {
               if (i.getAttribute("aria-disabled") !== "true") fn();
-            }, "menuitem");
+            }, role);
             const index = this.menuItems.push(i) - 1;
             i.addEventListener("focus", () => { this.menuIndex = index; });
             menu.appendChild(i);
+            return i;
           };
           item("Ajustar tempo", () => this.openCard("ajustar"));
           item("Desfazer \xFAltimo ajuste", () => {
@@ -1199,6 +1240,15 @@
           menu.appendChild(sep);
           item("Ver relat\xF3rio", () => this.openCard("relatorio"));
           item("Exportar relat\xF3rio", () => this.openCard("exportar"));
+          this.playSetting = item('<span class="dt-setting-label">Retomar ao dar play</span>', () => {
+            this.api.setResumeOnPlay(!this.api.view().resumeOnPlay);
+            this.render();
+          }, "menuitemcheckbox");
+          this.playSetting.setAttribute("aria-label", "Retomar ao dar play");
+          this.playSetting.className += " dt-menu-setting";
+          this.settingState = el(d, "span", "dt-setting-state");
+          this.settingState.setAttribute("aria-hidden", "true");
+          add(this.playSetting, this.settingState);
           return menu;
         }
         _renderMenu(v) {
@@ -1206,10 +1256,13 @@
           if (!this.menuOpen) return;
           const has = v.state !== S.SEM_PROJETO;
           this.menuItems.forEach((item, index) => {
-            const enabled = has && (index !== 1 || v.canUndo);
+            const enabled = item === this.playSetting || (has && (index !== 1 || v.canUndo));
             item.setAttribute("aria-disabled", String(!enabled));
             toggleClass(item, "off", !enabled);
           });
+          this.playSetting.setAttribute("aria-checked", String(v.resumeOnPlay));
+          toggleClass(this.playSetting, "checked", v.resumeOnPlay);
+          this.settingState.textContent = v.resumeOnPlay ? "Ligado" : "Desligado";
         }
         _undo() {
           const r = this.api.undo();
@@ -1405,6 +1458,7 @@
       var TICK_MS = MS_SECOND;
       var PROJECT_POLL_MS = 3e3;
       var IDLE_MS = 3e4;
+      var startedProjects = new Map();
       var app = {
         clock: createClock(),
         counter: null,
@@ -1468,7 +1522,10 @@
           app.bridge.subscribeGlobal({
             onActivity: () => app.counter.activity(),
             onProjectChange: () => refreshProject(),
-            onSequenceChange: () => rewatchTracks()
+            onSequenceChange: () => {
+              app.bridge.resetPlayhead();
+              return rewatchTracks();
+            }
           });
           const every = (fn, ms) => {
             const t = setInterval(fn, ms);
@@ -1481,10 +1538,14 @@
             app.listenersAdded = true;
             try {
               window.addEventListener("sleep", () => {
+                app.bridge.resetPlayhead();
                 app.counter.sleep();
                 app.persistence.saveNow();
               });
               window.addEventListener("awake", () => app.counter.flush());
+              if (typeof document !== "undefined") {
+                document.addEventListener("visibilitychange", () => app.bridge.resetPlayhead());
+              }
             } catch (e) {
             }
           }
@@ -1498,13 +1559,34 @@
         });
         return run;
       }
+      function awaitingPlayback(counter) {
+        return counter.state === S.AGUARDANDO && counter.data.resumeOnPlay &&
+          startedProjects.get(counter.key) === false;
+      }
+      function canObservePlayback() {
+        return typeof document === "undefined" || (document.hidden !== true && document.visibilityState !== "hidden");
+      }
       var polling = false;
       async function onTick() {
         try {
           const c = app.counter;
           if (!c) return;
           c.tick();
-          if (!polling && [S.CONTANDO, S.INATIVO, S.FOCO].includes(c.state) && currentProject) {
+          const waiting = awaitingPlayback(c);
+          if (!polling && currentProject && waiting && canObservePlayback() && !refreshing) {
+            polling = true;
+            const key = c.key, gen = app.bridge.playheadGen;
+            const stillWaiting = () => awaitingPlayback(c) && c.key === key &&
+              app.bridge.playheadGen === gen && canObservePlayback() && !refreshing;
+            try {
+              if (await app.bridge.playbackProgressed(currentProject, () => app.clock.mono()) && stillWaiting()) {
+                await refreshProject();
+                if (stillWaiting()) uiApi.start();
+              }
+            } finally {
+              polling = false;
+            }
+          } else if (!polling && [S.CONTANDO, S.INATIVO, S.FOCO].includes(c.state) && currentProject) {
             polling = true;
             const key = c.key;
             try {
@@ -1512,7 +1594,8 @@
             } finally {
               polling = false;
             }
-          } else if (c.state === S.MANUAL || c.state === S.AGUARDANDO) {
+          } else if (c.state === S.MANUAL || c.state === S.SEM_PROJETO ||
+                     (c.state === S.AGUARDANDO && (!waiting || !canObservePlayback() || refreshing))) {
             app.bridge.resetPlayhead();
           }
           if (app.panel) app.panel.update();
@@ -1550,7 +1633,10 @@
         currentProject = info ? info._project : null;
         if (changed) {
           note("projeto: " + (resolved.key || "nenhum") + " (" + resolved.reason + ")");
-          app.counter.setProject(resolved, app.clock.wall());
+          if (resolved.keepRunning && prev && startedProjects.has(prev.key)) {
+            startedProjects.set(resolved.key, startedProjects.get(prev.key));
+          }
+          app.counter.setProject(resolved, app.clock.wall(), startedProjects.get(resolved.key) === true);
           app.bridge.resetPlayhead();
           await rewatchTracks();
           app.persistence.saveNow();
@@ -1579,11 +1665,23 @@
           if (app.usingMemory) saveWarning = "Sem salvar: modo tempor\xE1rio";
           else if (ps && ps.lastError) saveWarning = "Falha ao salvar";
           else if (ps && ps.loadFailed) saveWarning = "Falha ao ler dados salvos";
-          return Object.assign({}, v, { key: app.counter.key, saveWarning });
+          return Object.assign({}, v, { key: app.counter.key, saveWarning,
+            resumeOnPlay: app.counter.data.resumeOnPlay, awaitingPlay: awaitingPlayback(app.counter) });
         },
-        start: () => app.counter.start(),
-        pause: () => app.counter.pause(),
-        resume: () => app.counter.resume(),
+        setResumeOnPlay(enabled) {
+          app.counter.data.resumeOnPlay = enabled === true;
+          app.bridge.resetPlayhead();
+          app.persistence.saveNow();
+        },
+        start() {
+          if (app.counter.start()) startedProjects.set(app.counter.key, false);
+        },
+        pause() {
+          if (app.counter.pause()) startedProjects.set(app.counter.key, true);
+        },
+        resume() {
+          if (app.counter.resume()) startedProjects.set(app.counter.key, false);
+        },
         adjustPreview(mode, h, m) {
           app.counter.flush();
           const p = app.counter.project;

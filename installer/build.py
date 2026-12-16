@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -20,7 +21,8 @@ names = (
 if {path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()} != set(names):
     raise SystemExit("O diretório do painel diverge da lista de arquivos da versão.")
 manifest = json.loads((plugin / "manifest.json").read_text(encoding="utf-8"))
-if (manifest["id"], manifest["version"]) != ("com.dynamic.time", "1.0.1"):
+version = manifest["version"]
+if manifest["id"] != "com.dynamic.time" or not re.fullmatch(r"\d+\.\d+\.\d+", version):
     raise SystemExit("Identidade ou versão do painel incorreta.")
 
 ccx = output / "DynamicTime.ccx"
@@ -34,6 +36,7 @@ entries = ",\n".join("        " + json.dumps(name) for name in names)
 payload = output / "PayloadInfo.cs"
 payload.write_text(
     'internal static class PayloadInfo {\n'
+    f'    internal const string PluginVersion = "{version}";\n'
     f'    internal const string Sha256 = "{digest}";\n'
     '    internal static readonly string[] Names = {\n' + entries + '\n    };\n}\n',
     encoding="utf-8",
@@ -46,7 +49,7 @@ icon.write_bytes(struct.pack("<3H4B2H2I", 0, 1, 1, width, height, 0, 0, 1, 32, l
 compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET" / "Framework64" / "v4.0.30319" / "csc.exe"
 subprocess.run([
     str(compiler), "/nologo", "/target:winexe", "/platform:x64", "/optimize+",
-    "/win32icon:" + str(icon), "/out:" + str(output / "Instalar-Dynamic-Time-1.0.1.exe"),
+    "/win32icon:" + str(icon), "/out:" + str(output / f"Instalar-Dynamic-Time-{version}.exe"),
     "/resource:" + str(ccx) + ",DynamicTime.ccx",
     "/resource:" + str(plugin / "LICENSE.txt") + ",LICENSE.txt",
     "/reference:System.IO.Compression.dll", "/reference:System.IO.Compression.FileSystem.dll",

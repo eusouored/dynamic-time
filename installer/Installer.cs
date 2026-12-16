@@ -11,22 +11,22 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Instalador do Dynamic Time")]
-[assembly: AssemblyDescription("Dynamic Time 1.0.1 para Premiere Pro")]
+[assembly: AssemblyDescription("Dynamic Time " + PayloadInfo.PluginVersion + " para Premiere Pro (teste)")]
 [assembly: AssemblyProduct("Dynamic Time")]
 [assembly: AssemblyCompany("Dynamic Time")]
 [assembly: AssemblyCopyright("Copyright 2026 Dynamic Time")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
-[assembly: AssemblyInformationalVersion("1.0.1")]
+[assembly: AssemblyVersion(PayloadInfo.PluginVersion + ".0")]
+[assembly: AssemblyFileVersion(PayloadInfo.PluginVersion + ".0")]
+[assembly: AssemblyInformationalVersion(PayloadInfo.PluginVersion + " teste")]
 
 internal static class Installer
 {
-    internal const string Title = "Instalar Dynamic Time 1.0.1";
+    internal const string Title = "Instalar Dynamic Time " + PluginVersion + " - teste";
     private const string PluginId = "com.dynamic.time";
-    internal const string PluginVersion = "1.0.1";
-    private const string PreviousVersion = "1.0.0";
-    private const string PluginDirectory = PluginId + "_" + PluginVersion;
-    private const string PreviousDirectory = PluginId + "_" + PreviousVersion;
+    internal const string PluginVersion = PayloadInfo.PluginVersion;
+    private const string DirectoryPrefix = PluginId + "_";
+    private const string PluginDirectory = DirectoryPrefix + PluginVersion;
+    private static readonly string[] SupportedPreviousVersions = { "1.0.0", "1.0.1" };
 
     [STAThread]
     private static int Main(string[] args)
@@ -81,14 +81,15 @@ internal static class Installer
         string uxp = Path.Combine(appData, "Adobe", "UXP");
         string external = Path.Combine(uxp, "Plugins", "External");
         string target = Path.Combine(external, PluginDirectory);
-        string previous = Path.Combine(external, PreviousDirectory);
         foreach (string directory in new[] { appData, Path.Combine(appData, "Adobe"), uxp,
                                               Path.Combine(uxp, "Plugins"), external })
             if (Directory.Exists(directory)) RequirePlainDirectory(directory);
 
-        if (Directory.Exists(external)) CheckForDuplicate(external, true);
+        string previousVersion = Directory.Exists(external) ? FindPreviousVersion(external, true) : null;
+        bool hasPrevious = previousVersion != null;
+        string previousDirectory = hasPrevious ? DirectoryPrefix + previousVersion : null;
+        string previous = hasPrevious ? Path.Combine(external, previousDirectory) : null;
         bool hasTarget = Directory.Exists(target);
-        bool hasPrevious = Directory.Exists(previous);
         if (hasTarget && hasPrevious)
             throw new InvalidOperationException("Há duas versões ativas do Dynamic Time. Nenhuma pasta foi alterada.");
         if (hasTarget)
@@ -99,7 +100,7 @@ internal static class Installer
         if (hasPrevious)
         {
             RequirePlainDirectory(previous);
-            ValidateInstalledIdentity(previous, PreviousVersion);
+            ValidateInstalledIdentity(previous, previousVersion);
         }
         if (!hasTarget && !File.Exists(agent))
             throw new InvalidOperationException("Instale ou abra o Adobe Creative Cloud para registrar o painel e tente novamente.");
@@ -122,12 +123,12 @@ internal static class Installer
             if (hasTarget)
             {
                 if (FilesMatch(stage, target))
-                    return "O Dynamic Time 1.0.1 já está instalado.";
+                    return "O Dynamic Time " + PluginVersion + " já está instalado.";
                 ReplaceFiles(target, stage, Path.Combine(transaction, PluginDirectory));
-                return "Os arquivos do Dynamic Time 1.0.1 foram reparados. O histórico foi preservado.";
+                return "Os arquivos do Dynamic Time " + PluginVersion + " foram reparados. O histórico foi preservado.";
             }
 
-            string savedPrevious = Path.Combine(transaction, PreviousDirectory);
+            string savedPrevious = hasPrevious ? Path.Combine(transaction, previousDirectory) : null;
             if (hasPrevious) CopyPluginDirectory(previous, savedPrevious);
             File.WriteAllBytes(ccx, package);
 
@@ -139,10 +140,10 @@ internal static class Installer
                 if (hasPrevious && Directory.Exists(previous))
                 {
                     RequirePlainDirectory(previous);
-                    ValidateInstalledIdentity(previous, PreviousVersion);
+                    ValidateInstalledIdentity(previous, previousVersion);
                     Directory.Move(previous, Path.Combine(transaction, "copia-anterior-retirada"));
                 }
-                CheckForDuplicate(external, false);
+                FindPreviousVersion(external, false);
             }
             catch (Exception error)
             {
@@ -169,13 +170,13 @@ internal static class Installer
                         "Falha ao recuperar os arquivos automaticamente. Pasta de recuperação:\n" +
                         transaction + "\n\n" + recoveryError.Message, error);
                 }
-                string recovery = hasPrevious ? "\nOs arquivos da versão 1.0.0 foram restaurados." : "";
+                string recovery = hasPrevious ? "\nOs arquivos da versão " + previousVersion + " foram restaurados." : "";
                 throw new InvalidOperationException(error.Message + recovery, error);
             }
 
             return hasPrevious
-                ? "Dynamic Time atualizado para 1.0.1. O histórico foi preservado.\nCópia anterior: " + savedPrevious
-                : "Dynamic Time 1.0.1 instalado.";
+                ? "Dynamic Time atualizado para " + PluginVersion + ". O histórico foi preservado.\nCópia anterior: " + savedPrevious
+                : "Dynamic Time " + PluginVersion + " instalado.";
         }
         finally { TryCleanup(ccx, stage, transaction); }
     }
@@ -231,21 +232,30 @@ internal static class Installer
                 "O agente da Adobe não confirmou os arquivos instalados. Verifique o Creative Cloud.");
     }
 
-    private static void CheckForDuplicate(string external, bool allowPrevious)
+    private static string FindPreviousVersion(string external, bool allowPrevious)
     {
-        bool hasOther = Directory.EnumerateDirectories(external)
-            .Select(Path.GetFileName)
-            .Any(name => name.StartsWith(PluginId + "_", StringComparison.OrdinalIgnoreCase)
-                      && !name.Equals(PluginDirectory, StringComparison.OrdinalIgnoreCase)
-                      && !(allowPrevious && name.Equals(PreviousDirectory, StringComparison.OrdinalIgnoreCase)));
-        if (hasOther)
-            throw new InvalidOperationException(
-                "Foi encontrada outra versão do Dynamic Time na pasta de plugins ativos. Nenhuma cópia foi alterada.");
+        string previous = null;
+        foreach (string path in Directory.EnumerateDirectories(external))
+        {
+            string name = Path.GetFileName(path);
+            if (!name.StartsWith(DirectoryPrefix, StringComparison.OrdinalIgnoreCase) ||
+                name.Equals(PluginDirectory, StringComparison.OrdinalIgnoreCase)) continue;
+
+            string version = name.Substring(DirectoryPrefix.Length);
+            if (!allowPrevious || previous != null || !SupportedPreviousVersions.Contains(version))
+                throw new InvalidOperationException(
+                    "Foi encontrada outra versão do Dynamic Time na pasta de plugins ativos. Nenhuma cópia foi alterada.");
+            previous = version;
+        }
+        return previous;
     }
 
     private static void ValidateInstalledIdentity(string path, string expectedVersion)
     {
-        string json = File.ReadAllText(Path.Combine(path, "manifest.json"));
+        RequirePlainDirectory(path);
+        string manifestPath = Path.Combine(path, "manifest.json");
+        RequirePlainEntry(manifestPath);
+        string json = File.ReadAllText(manifestPath);
         var manifest = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
         object id, version;
         if (!manifest.TryGetValue("id", out id) || !Equals(id, PluginId) ||
@@ -257,6 +267,28 @@ internal static class Installer
     {
         if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
             throw new InvalidOperationException("A pasta de instalação é um ponto de redirecionamento.");
+    }
+
+    private static void RequirePlainEntry(string path)
+    {
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidOperationException("A instalação contém um arquivo ou pasta redirecionado.");
+    }
+
+    private static bool IsPlainRuntimeFile(string root, string relative)
+    {
+        string[] parts = relative.Split('/');
+        string path = root;
+        for (int index = 0; index < parts.Length - 1; index++)
+        {
+            path = Path.Combine(path, parts[index]);
+            if (!Directory.Exists(path)) return false;
+            RequirePlainDirectory(path);
+        }
+        path = Path.Combine(path, parts[parts.Length - 1]);
+        if (!File.Exists(path)) return false;
+        RequirePlainEntry(path);
+        return true;
     }
 
     private static void EnsurePremiereClosed()
@@ -326,11 +358,14 @@ internal static class Installer
 
     private static bool FilesMatch(string expected, string actual)
     {
+        if (!Directory.Exists(expected) || !Directory.Exists(actual)) return false;
+        RequirePlainDirectory(expected);
+        RequirePlainDirectory(actual);
         foreach (string relative in PayloadInfo.Names)
         {
-            string path = Path.Combine(actual, relative);
-            if (!File.Exists(path) ||
-                !File.ReadAllBytes(path).SequenceEqual(File.ReadAllBytes(Path.Combine(expected, relative))))
+            if (!IsPlainRuntimeFile(actual, relative) || !IsPlainRuntimeFile(expected, relative) ||
+                !File.ReadAllBytes(Path.Combine(actual, relative))
+                     .SequenceEqual(File.ReadAllBytes(Path.Combine(expected, relative))))
                 return false;
         }
         return true;
