@@ -1,0 +1,70 @@
+"Commons Clause" License Condition v1.0
+
+The Software is provided to you by the Licensor under the License, as defined
+below, subject to the following condition.
+
+Without limiting other conditions in the License, the grant of rights under the
+License will not include, and the License does not grant to you, the right to
+Sell the Software.
+
+For purposes of the foregoing, "Sell" means practicing any or all of the rights
+granted to you under the License to provide to third parties, for a fee or
+other consideration (including without limitation fees for hosting or
+consulting/support services related to the Software), a product or service
+whose value derives, entirely or substantially, from the functionality of the
+Software. Any license notice or attribution required by the License must also
+include this Commons Clause License Condition notice.
+
+Software: Dynamic Time
+License: MIT
+Licensor: Dynamic Time
+
+-------------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2026 Dynamic Time
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+
+Escopo / Scope
+
+MIT + Commons Clause v1.0 aplica-se ao código do Dynamic Time neste
+repositório, incluindo o fonte do painel, o JavaScript e CSS gerados, o
+instalador, scripts de compilação e testes. Os avisos de terceiros permanecem
+sujeitos aos seus próprios termos.
+
+O titular autorizou a distribuição com o projeto do logo, da ampulheta
+extraída do logo e dos ícones presentes em plugin/assets/ e plugin/icons/.
+Essa autorização de distribuição é separada da licença do código e não
+estende MIT + Commons Clause a esses recursos visuais. Consulte
+docs/TERCEIROS.md no repositório para os créditos.
+
+MIT + Commons Clause v1.0 applies to Dynamic Time code in this repository,
+including the panel source, generated JavaScript and CSS, the installer,
+build scripts, and tests. Third-party notices remain subject to their own
+terms.
+
+The rights holder authorized distribution with the project of the logo,
+the hourglass extracted from the logo, and the icons in plugin/assets/ and
+plugin/icons/. This distribution authorization is separate from the code
+license and does not extend MIT + Commons Clause to those visual assets.
+See docs/TERCEIROS.md in the repository for credits.

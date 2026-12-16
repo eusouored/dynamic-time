@@ -1,0 +1,214 @@
+/* Gerado de styles.tokens.css e palette.json. */
+/* Dynamic Time — painel UXP. Só flexbox (o UXP não tem suporte confiável a CSS grid). */
+html, body { margin: 0; padding: 0; height: 100%; background: #1B1B1F; }
+body { color: #F3F1EE; font-family: "Inter", "Segoe UI", system-ui, sans-serif; font-size: 13px; }
+
+.dt { display: flex; flex-direction: column; height: 100%; min-height: 0; background: #1B1B1F; position: relative; }
+.hidden { display: none !important; }
+
+/* Cabeçalho */
+.dt-head { display: flex; align-items: center; height: 44px; padding: 0 14px; border-bottom: 1px solid #2A2A30; flex-shrink: 0; }
+.dt-logo { height: 16px; width: 122px; }
+.dt-ver { margin-left: auto; font-size: 11px; color: #8E8C94; }
+
+/* Faixa do projeto */
+.dt-proj { display: flex; align-items: center; padding: 10px 10px 10px 14px; background: #222227; border-bottom: 1px solid #2A2A30; flex-shrink: 0; }
+.dt-proj-txt { display: flex; flex-direction: column; flex: 1; min-width: 0; margin-right: 8px; }
+.dt-label { font-size: 10px; font-weight: 700; letter-spacing: 1px; color: #8E8C94; margin-bottom: 2px; }
+.dt-name { font-size: 13px; font-weight: 700; color: #F3F1EE; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dt-name.muted { color: #8E8C94; }
+.dt-chip { height: auto; min-height: 22px; line-height: 1.2; padding: 2px 8px; box-sizing: border-box; display: flex; align-items: center; border-radius: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; margin-right: 8px; flex-shrink: 0; }
+.chip-cinza { background: #2A2A30; color: #B9B7BE; }
+.chip-verde { background: #233129; color: #5FD38D; }
+.chip-ambar { background: #33302A; color: #E3BF82; }
+.dt-icon-btn { width: 28px; height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer; color: #D9D7DC; }
+.dt-icon-btn:hover, .dt-icon-btn.on { background: #3A3A42; }
+
+/* Tempo */
+.dt-time { display: flex; flex-direction: column; padding: 16px 14px 14px; flex-shrink: 0; }
+.dt-time-label { font-size: 11px; color: #8E8C94; margin-bottom: 2px; }
+.dt-time-value { font-size: 30px; font-weight: 700; color: #F3F1EE; font-variant-numeric: tabular-nums; }
+.dt-time-value.verde { color: #5FD38D; }
+.dt-time-value.muted { color: #6E6C74; }
+
+.dt-corpo { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.dt-corpo::-webkit-scrollbar { width: 8px; }
+.dt-corpo::-webkit-scrollbar-thumb { background: #3A3A42; border-radius: 4px; }
+.dt-slot { flex-shrink: 0; }
+.dt-spacer { flex: 1; }
+
+/* Rodapé */
+.dt-foot { display: flex; align-items: center; padding: 12px 14px; background: #1F1F24; border-top: 1px solid #2A2A30; flex-shrink: 0; }
+.dt-foot-txt { font-size: 12px; color: #8E8C94; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 10px; font-variant-numeric: tabular-nums; }
+.dt-main-btn { margin-left: auto; width: 136px; height: 40px; border-radius: 8px; background: #5FD38D; color: #0E2A1A; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+.dt-main-btn svg { margin-right: 8px; }
+.dt-main-btn.off { background: #2A2A30; color: #6E6C74; cursor: default; }
+
+/* Cartão */
+.dt-card { margin: 0 14px 14px; padding: 12px; background: #222227; border: 1px solid #2A2A30; border-radius: 10px; display: flex; flex-direction: column; }
+.dt-card > * + * { margin-top: 12px; }
+.dt-card-head { display: flex; align-items: center; height: 24px; }
+.dt-card-title { font-size: 13px; font-weight: 700; }
+.dt-card-head .dt-icon-btn { margin-left: auto; width: 24px; height: 24px; color: #8E8C94; }
+
+.dt-seg { display: flex; padding: 2px; background: #141417; border-radius: 7px; }
+.dt-seg-item { flex: 1; height: 28px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #B9B7BE; cursor: pointer; }
+.dt-seg-item + .dt-seg-item { margin-left: 2px; }
+.dt-seg-item.on { background: #3A3A42; color: #F3F1EE; font-weight: 700; }
+
+.dt-fields { display: flex; }
+.dt-field { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dt-field + .dt-field { margin-left: 8px; }
+.dt-field-label { font-size: 11px; color: #8E8C94; margin-bottom: 5px; }
+.dt-input-box { display: flex; align-items: center; height: 32px; padding: 0 10px; background: #141417; border: 1px solid #2A2A30; border-radius: 7px; }
+.dt-input-box.focus { border-color: #5FD38D; }
+.dt-input-box.erro { border-color: #E5AEA6; }
+.dt-input-box.erro.focus { border-color: #5FD38D; }
+.dt-input { flex: 1; min-width: 0; width: 0; border: 0; background: transparent; color: #F3F1EE; font-size: 13px; font-weight: 600; outline: none; }
+.dt-unit { font-size: 11px; color: #8E8C94; margin-left: 6px; }
+.dt-erro { font-size: 12px; color: #E5AEA6; margin-top: 8px !important; }
+.dt-novo { display: flex; align-items: baseline; font-size: 12px; color: #8E8C94; }
+.dt-novo-val { margin-left: auto; font-size: 14px; font-weight: 700; color: #5FD38D; font-variant-numeric: tabular-nums; }
+.dt-novo-val.muted { color: #8E8C94; }
+
+.dt-actions { display: flex; }
+.dt-btn { flex: 1; height: 32px; border-radius: 7px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; cursor: pointer; }
+.dt-btn + .dt-btn { margin-left: 8px; }
+.dt-btn.texto { color: #B9B7BE; font-weight: 600; }
+.dt-btn.cinza { background: #3A3A42; color: #F3F1EE; }
+.dt-btn.off { background: #222227; border: 1px solid #2A2A30; color: #6E6C74; cursor: default; }
+
+/* Aviso de ajuste aplicado */
+.dt-toast { margin: 0 14px 14px; display: flex; align-items: center; height: 40px; padding: 0 6px 0 12px; background: #222227; border: 1px solid #2A2A30; border-radius: 10px; font-size: 12px; color: #D9D7DC; }
+.dt-toast-txt { flex: 1; }
+.dt-link { height: 28px; padding: 0 10px; border-radius: 6px; display: flex; align-items: center; color: #5FD38D; font-weight: 700; cursor: pointer; }
+
+/* Relatório (linhas em flex, não <table>) */
+.dt-rep-row { display: flex; align-items: center; padding: 9px 0; border-bottom: 1px solid #2A2A30; font-variant-numeric: tabular-nums; }
+.dt-rep-row.head { padding: 0 0 8px; font-size: 11px; color: #8E8C94; }
+.dt-rep-row.total { border-bottom: 0; padding: 10px 0 0; font-weight: 700; }
+.dt-rep-c1 { width: 36%; }
+.dt-rep-c2 { width: 34%; text-align: right; }
+.dt-rep-c3 { width: 30%; text-align: right; color: #8E8C94; }
+.dt-rep-row.total .dt-rep-c2 { color: #5FD38D; }
+.dt-rep-row.head .dt-rep-c3 { color: #8E8C94; }
+.dt-rep-list { display: flex; flex-direction: column; }
+.dt-vazio { font-size: 12px; color: #8E8C94; }
+
+/* Exportar */
+.dt-pre { padding: 10px 12px; background: #141417; border-radius: 7px; font-family: "JetBrains Mono", Consolas, monospace; font-size: 11px; color: #D9D7DC; white-space: pre; overflow: hidden; }
+.dt-nota { font-size: 11px; color: #8E8C94; }
+
+/* Menu */
+.dt-menu { position: absolute; top: 92px; right: 10px; width: 190px; max-height: calc(100% - 112px); overflow-y: auto; padding: 4px; background: #2A2A30; border: 1px solid #3A3A42; border-radius: 8px; display: flex; flex-direction: column; z-index: 10; }
+.dt-menu-item, .dt-menu-sep { flex-shrink: 0; }
+.dt-menu-item { min-height: 32px; padding: 3px 10px; box-sizing: border-box; border-radius: 6px; display: flex; align-items: center; font-size: 13px; color: #F3F1EE; cursor: pointer; }
+.dt-menu-item:hover { background: #3A3A42; }
+.dt-menu-item.off { color: #6E6C74; cursor: default; }
+.dt-menu-item.off:hover { background: transparent; }
+.dt-menu-sep { height: 1px; margin: 4px 6px; background: #3A3A42; }
+
+/* Painel estreito (< 260 px) */
+.dt.compacto .dt-ver, .dt.compacto .dt-label, .dt.compacto .dt-foot-txt { display: none; }
+.dt.compacto .dt-main-btn { width: auto; flex: 1; margin-left: 0; }
+
+/* As dimensões observadas pertencem ao conteúdo do painel, sem a aba do Premiere. */
+.dt-bar { display: none; }
+.dt.baixo .dt-head, .dt.baixo .dt-foot, .dt.baixo .dt-label,
+.dt.baixo .dt-time-label, .dt.baixo .dt-foot-txt,
+.dt.baixo .dt-proj-txt, .dt.baixo.sem-estado .dt-proj,
+.dt.baixo.sem-marca .dt-hourglass, .dt.baixo .dt-corpo { display: none; }
+
+.dt.baixo .dt-bar {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  flex-shrink: 0;
+  padding: 0 8px;
+  margin: auto 0;
+}
+.dt-identity, .dt-controls { display: flex; align-items: center; }
+.dt-identity { min-width: 0; flex: 1; }
+.dt-controls { flex-shrink: 0; }
+.dt-hourglass { width: 13px; height: 16px; flex-shrink: 0; }
+.dt.baixo .dt-proj { background: transparent; border: 0; padding: 0; margin-left: 8px; min-width: 0; }
+.dt.baixo .dt-proj { flex: 1; }
+.dt.baixo.com-nome .dt-proj-txt { display: flex; }
+.dt.baixo.com-nome.aviso .dt-name { display: none; }
+.dt.baixo.com-nome.aviso .dt-foot-txt { display: block; margin: 0; }
+.dt.baixo .dt-chip { margin-right: 0; min-width: 0; flex-shrink: 1; white-space: normal; }
+.dt.baixo .dt-chip-label { min-width: 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
+.dt.baixo .dt-time { padding: 0; margin: 0 10px; }
+.dt.baixo .dt-time-value { font-size: 24px; white-space: nowrap; }
+.dt.baixo.sem-estado .dt-time-value.ambar, .dt.baixo.so-tempo .dt-time-value.ambar { color: #E3BF82; }
+.dt.baixo .dt-main-btn { width: 108px; height: auto; min-height: 30px; flex: 0 0 auto; margin: 0 4px 0 0; white-space: nowrap; }
+.dt.baixo.sem-estado .dt-main-btn { width: 34px; }
+.dt.baixo.sem-estado .dt-main-btn span { display: none; }
+.dt.baixo.sem-estado .dt-main-btn svg { margin: 0; }
+.dt.baixo.sem-marca .dt-time-value { font-size: 20px; }
+
+.dt.baixo.pilha .dt-bar { flex-direction: column; }
+.dt.baixo.pilha .dt-identity { flex: 0 0 auto; }
+.dt.baixo.pilha .dt-time { margin: 5px 0 7px; }
+.dt.baixo.pilha .dt-time-value { font-size: 30px; }
+.dt.baixo.pilha .dt-controls { width: 100%; max-width: 156px; }
+.dt.baixo.pilha .dt-main-btn { width: auto; min-width: 0; flex: 1; }
+.dt.baixo.estreitissimo .dt-time-value { font-size: 20px; }
+.dt.baixo.estreitissimo .dt-main-btn span { display: none; }
+.dt.baixo.estreitissimo .dt-main-btn svg { margin: 0; }
+
+.dt.baixo.detalhe .dt-bar, .dt.baixo.menu-aberto .dt-bar { margin: 0; }
+.dt.baixo.detalhe .dt-corpo { display: flex; }
+.dt.baixo.detalhe .dt-slot { padding-top: 4px; }
+.dt.baixo .dt-card, .dt.baixo .dt-toast { margin-right: 8px; margin-left: 8px; }
+.dt.baixo .dt-pre { overflow-x: auto; }
+.dt.baixo .dt-menu {
+  top: 40px;
+  right: 6px;
+  max-height: calc(100% - 42px);
+  box-sizing: border-box;
+}
+.dt.baixo.pilha .dt-menu { top: 94px; max-height: calc(100% - 96px); width: 176px; max-width: calc(100% - 12px); }
+.dt.baixo .dt-menu-item { min-height: 28px; }
+.dt.baixo.menu-largo .dt-menu { width: 334px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; padding: 2px; }
+.dt.baixo.menu-largo .dt-menu-item {
+  width: 50%;
+  min-width: 12em;
+  flex-grow: 1;
+  box-sizing: border-box;
+}
+.dt.baixo.menu-largo .dt-menu-sep { display: none; }
+.dt.baixo.superbaixo .dt-menu { top: 0; right: 38px; left: 4px; width: auto; max-height: 100%; }
+.dt.baixo.superbaixo.cartao .dt-bar { display: none; }
+.dt.baixo.superbaixo.detalhe .dt-slot { padding-top: 0; }
+.dt.baixo.superbaixo .dt-card { margin: 0 4px 4px; padding: 5px; }
+
+.dt.baixo.so-tempo .dt-bar { display: flex; height: 100%; min-height: 0; justify-content: center; padding: 0; }
+.dt.baixo.so-tempo .dt-identity, .dt.baixo.so-tempo .dt-controls,
+.dt.baixo.so-tempo .dt-corpo, .dt.baixo.so-tempo .dt-menu { display: none; }
+.dt.baixo.so-tempo .dt-time { margin: 0; }
+.dt.baixo.so-tempo .dt-time-value { font-size: 20px; }
+.dt.baixo.so-tempo .dt-time-value.horas-longas { font-size: 16px; }
+
+
+/* Foco e avisos persistentes, inclusive quando só o relógio cabe. */
+.dt-main-btn:focus, .dt-icon-btn:focus, .dt-menu-item:focus,
+.dt-btn:focus, .dt-seg-item:focus, .dt-link:focus {
+  outline: 2px solid #E3BF82;
+  outline-offset: -2px;
+}
+.dt-time-line { display: flex; align-items: center; }
+.dt-save-status { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; }
+.dt-save-mark { display: none; width: 12px; height: 12px; flex-shrink: 0; margin-right: 4px; color: #E3BF82; }
+.dt.aviso .dt-foot-txt { color: #E3BF82; }
+.dt.aviso.baixo .dt-save-mark, .dt.aviso.compacto .dt-save-mark { display: flex; }
+.dt.baixo.superbaixo.cartao.aviso .dt-bar { display: flex; min-height: 24px; justify-content: center; }
+.dt.baixo.superbaixo.cartao.aviso .dt-identity, .dt.baixo.superbaixo.cartao.aviso .dt-controls { display: none; }
+.dt.baixo.so-tempo.aviso .dt-time-value.horas-longas { font-size: 14px; }
+
+
+/* Ao ampliar texto, o estado tem prioridade sobre o nome e a marca. */
+.dt.baixo.com-nome.texto-ampliado .dt-hourglass,
+.dt.baixo.com-nome.texto-ampliado .dt-proj-txt { display: none; }
+.dt.baixo.com-nome.texto-ampliado .dt-proj { margin-left: 0; }
+.dt.baixo.com-nome.texto-ampliado .dt-time { margin-left: 4px; margin-right: 4px; }

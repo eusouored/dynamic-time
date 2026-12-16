@@ -1,0 +1,5 @@
+# Preserva os bytes dos fontes reconstruídos e do painel gerado.
+src/** -text
+plugin/main.js -text
+plugin/styles.css -text
+*.png binary
