@@ -1,4 +1,4 @@
-# Dynamic Time 1.0.2
+# Dynamic Time 1.0.3
 
 Painel UXP para acompanhar o tempo de edição por projeto no Adobe Premiere Pro. A janela do instalador tem três etapas: boas-vindas, licença e instalação.
 
@@ -22,7 +22,9 @@ No Windows, com Python 3 e o compilador C# do .NET Framework instalado, execute 
 
 O JavaScript distribuído é editado em `plugin/main.js` e contém os módulos em um único arquivo. O CSS efetivo está em `plugin/styles.css`.
 
-A opção **Retomar ao dar play** vem desligada. Ela espera três avanços consecutivos próximos de 1× na mesma sequência em um projeto já iniciado na sessão. A posição da timeline é um indício de reprodução. O Premiere precisa ser usado para conferir esse comportamento, incluindo a troca para outro aplicativo.
+Após uma suspensão detectada, a contagem do projeto já iniciado retoma quando a timeline volta a avançar de forma contínua ou quando há edição. Um intervalo longo sem atualizações não é somado ao total. Pause manualmente antes de sair se o host não sinalizar a mudança de visibilidade. A pausa manual permanece até você escolher **Retomar**.
+
+A opção **Retomar ao dar play** para a troca de projeto vem desligada. Ela espera três avanços consecutivos próximos de 1× na mesma sequência em um projeto já iniciado na sessão. A posição da timeline é um indício de reprodução. O Premiere precisa ser usado para conferir esse comportamento, incluindo a troca para outro aplicativo.
 
 A gravação verifica `dados.tmp.json` antes de substituir `dados.json`. Falhas permanecem visíveis no painel e a próxima gravação pode recuperar um temporário previamente verificado. As cópias de versões anteriores do plugin feitas pelo instalador ficam em `Adobe/UXP/DynamicTimeBackups`, separadas da instalação ativa e dos dados de contagem.
 

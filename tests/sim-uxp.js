@@ -58,6 +58,14 @@
       root.mono+=ms; root.wall+=ms;
       await callbacks.get(1000)();
     },
+    advance(ms) { root.mono+=ms; root.wall+=ms; },
+    async fireTimer(ms=1000) { await callbacks.get(ms)(); },
+    visibility(hidden) {
+      mock.hidden=hidden;
+      document.dispatchEvent(new Event("visibilitychange"));
+    },
+    sleep() { window.dispatchEvent(new Event("sleep")); },
+    awake() { window.dispatchEvent(new Event("awake")); },
     activity() {
       root.actions++;
       events.get("edit")();
@@ -115,6 +123,7 @@
     };
     if (module === "premierepro") return {
       Project:{async getActiveProject(){
+        if (window.mock && window.mock.failActive) throw Error("injected host query failure");
         return root.active ? {path:"C:/sim/"+root.active+".prproj", guid:root.active, name:"Projeto "+root.active} : null;
       }},
       EventManager:{addGlobalEventListener(event,fn){events.set(event,fn);}},

@@ -191,6 +191,10 @@
           this.lastMono = mono;
           const dt = mono - prev;
           if (!(dt > 0) || !this.project) return 0;
+          if (dt > this.maxGapMs) {
+            this._suspend();
+            return 0;
+          }
           const p = this.project;
           let credited = 0;
           if (this.state === S.CONTANDO) {
@@ -277,15 +281,13 @@
           if (this.state !== S.CONTANDO) this._set(S.CONTANDO, "atividade");
           return true;
         }
-        /** Só é chamado se existir uma forma confiável de saber o foco do Premiere. */
-        focus(hasFocus) {
-          this.flush();
-          if (!hasFocus && (this.state === S.CONTANDO || this.state === S.INATIVO)) this._set(S.FOCO, "foco");
+        suspend(creditElapsed = true) {
+          if (creditElapsed) this.flush();
+          else this.lastMono = this.clock.mono();
+          this._suspend();
         }
-        /** Computador vai dormir: credita até agora e não soma o período ausente. */
-        sleep() {
-          this.flush();
-          if (this.state === S.CONTANDO) this._set(S.INATIVO, "suspensao");
+        _suspend() {
+          if (this.state === S.CONTANDO || this.state === S.INATIVO) this._set(S.FOCO, "suspensao");
         }
         view() {
           const p = this.project;
@@ -701,7 +703,7 @@
             return { path: str(project.path), name: str(project.name), guid: str(project.guid), _project: project };
           } catch (e) {
             this.diag.errors++;
-            return null;
+            throw e;
           }
         }
         /**
@@ -730,11 +732,7 @@
             else add(v, () => onActivity("projeto:" + k));
           });
           each("SequenceEvent", (k, v) => {
-            if (/ACTIVAT/i.test(k)) add(v, () => {
-              onSequenceChange();
-              onActivity("sequencia:" + k);
-            });
-            else if (/CLOSE/i.test(k)) add(v, () => onSequenceChange());
+            if (/ACTIVAT|CLOSE/i.test(k)) add(v, () => onSequenceChange());
             else add(v, () => onActivity("sequencia:" + k));
           });
           each("OperationCompleteEvent", (k, v) => add(v, () => onActivity("operacao:" + k)));
@@ -880,7 +878,7 @@
         [S.CONTANDO]: { chip: "Contando", chipCls: "chip-verde", time: "verde", foot: (v) => "Sess\xE3o " + formatHMS(v.sessionMs), btn: "Pausar", icon: "pause", action: "pause" },
         [S.INATIVO]: { chip: "Inativo", chipCls: "chip-ambar", time: "", foot: () => "Retoma ao editar", btn: "Pausar", icon: "pause", action: "pause" },
         [S.MANUAL]: { chip: "Pausado", chipCls: "chip-ambar", time: "", foot: () => "Pausa manual", btn: "Retomar", icon: "play", action: "resume" },
-        [S.FOCO]: { chip: "Fora do Premiere", chipCls: "chip-cinza", time: "", foot: () => "Retoma ao voltar", btn: "Pausar", icon: "pause", action: "pause" },
+        [S.FOCO]: { chip: "Pausado", chipCls: "chip-ambar", time: "", foot: () => "Retoma ao reproduzir ou editar", btn: "Pausar", icon: "pause", action: "pause" },
         [S.SEM_PROJETO]: { chip: "Sem projeto", chipCls: "chip-cinza", time: "muted", foot: () => "Abra um projeto", btn: "Iniciar", icon: "play", action: null }
       };
       var LOOK_PLAY = { chip: "Pausado", chipCls: "chip-ambar", time: "", foot: () => "Retoma ao dar play",
@@ -1520,7 +1518,7 @@
           app.persistence.bind(() => app.counter.data);
           app.bridge = new PremiereBridge();
           app.bridge.subscribeGlobal({
-            onActivity: () => app.counter.activity(),
+            onActivity: recordActivity,
             onProjectChange: () => refreshProject(),
             onSequenceChange: () => {
               app.bridge.resetPlayhead();
@@ -1538,13 +1536,18 @@
             app.listenersAdded = true;
             try {
               window.addEventListener("sleep", () => {
-                app.bridge.resetPlayhead();
-                app.counter.sleep();
-                app.persistence.saveNow();
+                sleeping = true;
+                suspendTracking();
               });
-              window.addEventListener("awake", () => app.counter.flush());
+              window.addEventListener("awake", () => {
+                sleeping = false;
+                resumeObservation();
+              });
               if (typeof document !== "undefined") {
-                document.addEventListener("visibilitychange", () => app.bridge.resetPlayhead());
+                document.addEventListener("visibilitychange", () => {
+                  if (canObservePlayback()) resumeObservation();
+                  else suspendTracking();
+                });
               }
             } catch (e) {
             }
@@ -1563,40 +1566,65 @@
         return counter.state === S.AGUARDANDO && counter.data.resumeOnPlay &&
           startedProjects.get(counter.key) === false;
       }
+      var sleeping = false;
       function canObservePlayback() {
-        return typeof document === "undefined" || (document.hidden !== true && document.visibilityState !== "hidden");
+        return !sleeping && (typeof document === "undefined" ||
+          (document.hidden !== true && document.visibilityState !== "hidden"));
       }
-      var polling = false;
+      function suspendTracking(creditElapsed = true) {
+        app.bridge.resetPlayhead();
+        app.counter.suspend(creditElapsed);
+        app.persistence.saveNow();
+      }
+      function resumeObservation() {
+        app.bridge.resetPlayhead();
+        app.counter.flush();
+        return refreshProject();
+      }
+      function recordActivity() {
+        if (canObservePlayback() && projectConfirmed && !refreshing) {
+          return app.counter.activity();
+        }
+        return false;
+      }
+      var pollingGeneration = null;
       async function onTick() {
         try {
           const c = app.counter;
           if (!c) return;
+          const crossedGap = app.clock.mono() - c.lastMono > c.maxGapMs;
+          const visible = canObservePlayback();
+          if (!visible && c.state === S.CONTANDO) c.suspend(false);
           c.tick();
-          const waiting = awaitingPlayback(c);
-          if (!polling && currentProject && waiting && canObservePlayback() && !refreshing) {
-            polling = true;
-            const key = c.key, gen = app.bridge.playheadGen;
-            const stillWaiting = () => awaitingPlayback(c) && c.key === key &&
-              app.bridge.playheadGen === gen && canObservePlayback() && !refreshing;
-            try {
-              if (await app.bridge.playbackProgressed(currentProject, () => app.clock.mono()) && stillWaiting()) {
-                await refreshProject();
-                if (stillWaiting()) uiApi.start();
-              }
-            } finally {
-              polling = false;
-            }
-          } else if (!polling && [S.CONTANDO, S.INATIVO, S.FOCO].includes(c.state) && currentProject) {
-            polling = true;
-            const key = c.key;
-            try {
-              if (await app.bridge.playheadMoved(currentProject) && c.key === key) c.activity();
-            } finally {
-              polling = false;
-            }
-          } else if (c.state === S.MANUAL || c.state === S.SEM_PROJETO ||
-                     (c.state === S.AGUARDANDO && (!waiting || !canObservePlayback() || refreshing))) {
+          if (crossedGap) {
             app.bridge.resetPlayhead();
+            if (visible) await refreshProject();
+          }
+          if (!canObservePlayback()) {
+            c.suspend();
+          } else if (currentProject && projectConfirmed && !refreshing) {
+            const bridge = app.bridge, generation = bridge.playheadGen;
+            if (pollingGeneration !== generation) {
+              const key = c.key;
+              const waiting = awaitingPlayback(c);
+              const returning = c.state === S.FOCO;
+              const stillCurrent = () => c.key === key && bridge.playheadGen === generation &&
+                canObservePlayback() && projectConfirmed && !refreshing;
+              pollingGeneration = generation;
+              try {
+                if (waiting || returning) {
+                  if (await bridge.playbackProgressed(currentProject, () => app.clock.mono()) && stillCurrent()) {
+                    await refreshProject();
+                    if (stillCurrent() && awaitingPlayback(c)) uiApi.start();
+                    else if (stillCurrent() && c.state === S.FOCO) c.activity();
+                  }
+                } else if (c.state === S.CONTANDO || c.state === S.INATIVO) {
+                  if (await bridge.playheadMoved(currentProject) && stillCurrent() && c.state !== S.FOCO) c.activity();
+                }
+              } finally {
+                if (pollingGeneration === generation) pollingGeneration = null;
+              }
+            }
           }
           if (app.panel) app.panel.update();
         } catch (e) {
@@ -1604,6 +1632,7 @@
         }
       }
       var currentProject = null;
+      var projectConfirmed = false;
       var refreshing = false;
       var refreshAgain = false;
       async function refreshProject() {
@@ -1618,7 +1647,9 @@
             try {
               await refreshOnce();
             } catch (e) {
-              note("erro ao atualizar projeto: " + e);
+              projectConfirmed = false;
+              suspendTracking(false);
+              note("consulta do projeto indisponível; será repetida");
             }
           } while (refreshAgain);
         } finally {
@@ -1631,6 +1662,7 @@
         const resolved = identity.resolve(info, prev, app.counter.data.projects);
         const changed = resolved.key !== app.counter.key;
         currentProject = info ? info._project : null;
+        projectConfirmed = true;
         if (changed) {
           note("projeto: " + (resolved.key || "nenhum") + " (" + resolved.reason + ")");
           if (resolved.keepRunning && prev && startedProjects.has(prev.key)) {
@@ -1638,7 +1670,7 @@
           }
           app.counter.setProject(resolved, app.clock.wall(), startedProjects.get(resolved.key) === true);
           app.bridge.resetPlayhead();
-          await rewatchTracks();
+          void rewatchTracks();
           app.persistence.saveNow();
           render();
         } else if (resolved.key && resolved.name && app.counter.project && app.counter.project.name !== resolved.name) {
@@ -1648,7 +1680,7 @@
         }
       }
       async function rewatchTracks() {
-        if (currentProject) await app.bridge.watchTracks(currentProject, () => app.counter.activity());
+        if (currentProject) await app.bridge.watchTracks(currentProject, recordActivity);
         else app.bridge.unwatchTracks();
       }
       function render() {
@@ -1785,8 +1817,9 @@
               create(rootNode) {
                 return mountPanel(rootNode);
               },
-              show(rootNode) {
-                return mountPanel(rootNode);
+              async show(rootNode) {
+                await mountPanel(rootNode);
+                if (canObservePlayback()) await resumeObservation();
               }
             }
           }

@@ -11,22 +11,22 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Instalador do Dynamic Time")]
-[assembly: AssemblyDescription("Dynamic Time " + PayloadInfo.PluginVersion + " para Premiere Pro (teste)")]
+[assembly: AssemblyDescription("Dynamic Time " + PayloadInfo.PluginVersion + " para Premiere Pro")]
 [assembly: AssemblyProduct("Dynamic Time")]
 [assembly: AssemblyCompany("Dynamic Time")]
 [assembly: AssemblyCopyright("Copyright 2026 Dynamic Time")]
 [assembly: AssemblyVersion(PayloadInfo.PluginVersion + ".0")]
 [assembly: AssemblyFileVersion(PayloadInfo.PluginVersion + ".0")]
-[assembly: AssemblyInformationalVersion(PayloadInfo.PluginVersion + " teste")]
+[assembly: AssemblyInformationalVersion(PayloadInfo.PluginVersion)]
 
 internal static class Installer
 {
-    internal const string Title = "Instalar Dynamic Time " + PluginVersion + " - teste";
+    internal const string Title = "Instalar Dynamic Time " + PluginVersion;
     private const string PluginId = "com.dynamic.time";
     internal const string PluginVersion = PayloadInfo.PluginVersion;
     private const string DirectoryPrefix = PluginId + "_";
     private const string PluginDirectory = DirectoryPrefix + PluginVersion;
-    private static readonly string[] SupportedPreviousVersions = { "1.0.0", "1.0.1" };
+    private static readonly string[] SupportedPreviousVersions = { "1.0.0", "1.0.1", "1.0.2" };
 
     [STAThread]
     private static int Main(string[] args)

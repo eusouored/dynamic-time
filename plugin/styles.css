@@ -29,7 +29,7 @@ body { color: #F3F1EE; font-family: "Inter", "Segoe UI", system-ui, sans-serif; 
 .dt-time-label { font-size: 11px; color: #8E8C94; margin-bottom: 2px; }
 .dt-time-value { font-size: 30px; font-weight: 700; color: #F3F1EE; font-variant-numeric: tabular-nums; }
 .dt-time-value.verde { color: #5FD38D; }
-.dt-time-value.muted { color: #6E6C74; }
+.dt-time-value.muted { color: #B9B7BE; }
 
 .dt-corpo { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .dt-corpo::-webkit-scrollbar, .dt-menu::-webkit-scrollbar { width: 8px; }
@@ -43,7 +43,7 @@ body { color: #F3F1EE; font-family: "Inter", "Segoe UI", system-ui, sans-serif; 
 .dt-main-btn { margin-left: auto; width: 136px; height: 40px; border-radius: 8px; background: #5FD38D; color: #0E2A1A; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
 .dt-main-btn:hover { background: #76DFA0; }
 .dt-main-btn svg { margin-right: 8px; }
-.dt-main-btn.off { background: #2A2A30; color: #6E6C74; cursor: default; }
+.dt-main-btn.off { background: #2A2A30; color: #B9B7BE; cursor: default; }
 
 /* Cartão */
 .dt-card { margin: 0 14px 14px; padding: 12px; background: #222227; border: 1px solid #2A2A30; border-radius: 10px; display: flex; flex-direction: column; }
@@ -77,7 +77,7 @@ body { color: #F3F1EE; font-family: "Inter", "Segoe UI", system-ui, sans-serif; 
 .dt-btn + .dt-btn { margin-left: 8px; }
 .dt-btn.texto { color: #B9B7BE; font-weight: 600; }
 .dt-btn.cinza { background: #3A3A42; color: #F3F1EE; }
-.dt-btn.off { background: #222227; border: 1px solid #2A2A30; color: #6E6C74; cursor: default; }
+.dt-btn.off { background: #222227; border: 1px solid #2A2A30; color: #B9B7BE; cursor: default; }
 
 /* Aviso de ajuste aplicado */
 .dt-toast { margin: 0 14px 14px; display: flex; align-items: center; height: 40px; padding: 0 6px 0 12px; background: #222227; border: 1px solid #2A2A30; border-radius: 10px; font-size: 12px; color: #D9D7DC; }

@@ -1,10 +1,11 @@
 """Run against the local plugin in simulated UXP, using Chrome and Python Playwright."""
 from pathlib import Path
+import os
 import sys
 from playwright.sync_api import sync_playwright, expect
 
 TESTS = Path(__file__).resolve().parent
-PLUGIN = TESTS.parent / "plugin"
+PLUGIN = Path(os.environ.get("DYNAMIC_TIME_PLUGIN", TESTS.parent / "plugin")).resolve()
 ORIGIN = "http://dynamic-time.test/"
 RESOURCES = {
     "index.html": "text/html",
@@ -65,7 +66,9 @@ def test_layout(browser):
         context.close()
 
 def test_scenarios(browser):
-    names = ["play-cenario.js", "simulado-cenario.js"]
+    names = ["suspension-cenario.js", "visible-gap-cenario.js", "host-error-cenario.js"] if "--suspend-only" in sys.argv else [
+        "play-cenario.js", "simulado-cenario.js", "suspension-cenario.js", "visible-gap-cenario.js", "host-error-cenario.js"
+    ]
     if "--stress" in sys.argv:
         names.append("stress-cenario.js")
     for name in names:
@@ -85,7 +88,8 @@ if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", headless=True, args=["--disable-background-networking"])
         try:
-            test_layout(browser)
+            if "--suspend-only" not in sys.argv:
+                test_layout(browser)
             test_scenarios(browser)
             print("Chrome", browser.version, "layout, keyboard and scenarios verified")
         finally:
