@@ -501,9 +501,13 @@
           try {
             return await folder.getEntry(name);
           } catch (e) {
-            if (typeof folder.getEntries !== "function") throw e;
-            const entries = await folder.getEntries();
-            if (entries.some((entry) => entry && entry.name === name)) throw e;
+            let listed = false;
+            try {
+              if (typeof folder.getEntries === "function") listed = (await folder.getEntries()).some((en) => en && en.name === name);
+            } catch (e2) {
+              listed = false;
+            }
+            if (listed) throw e;
             return null;
           }
         }
@@ -540,13 +544,19 @@
           this.loadFailed = false;
           this.mainIsOurs = false;
         }
-        /** Examina um arquivo. state: "absent" | "valid" | "invalid" | "unreadable". */
+        /** Examina um arquivo. state: "absent" | "valid" | "invalid" (existe mas ilegível/forma errada). */
         async _inspect(name) {
           let text;
           try {
             text = await this.fs.read(name);
           } catch (e) {
-            return { state: "unreadable", obj: null };
+            let ex = true;
+            try {
+              ex = await this.fs.exists(name);
+            } catch (e2) {
+              ex = true;
+            }
+            return { state: ex ? "invalid" : "absent", obj: null };
           }
           if (text === null || text === void 0) return { state: "absent", obj: null };
           if (name === TMP && String(text).trim() === "") return { state: "absent", obj: null };
@@ -589,20 +599,18 @@
             clearTimeout(this.timer);
             this.timer = null;
           }
-          this.pending = true;
-          if (this.writing) return this.writing;
-          this.writing = this._drainWrites();
-          return this.writing;
-        }
-        async _drainWrites() {
-          try {
-            while (this.pending) {
-              this.pending = false;
-              await this._write();
-            }
-          } finally {
-            this.writing = null;
+          if (this.writing) {
+            this.pending = true;
+            return this.writing;
           }
+          this.writing = this._write().finally(() => {
+            this.writing = null;
+            if (this.pending) {
+              this.pending = false;
+              this.saveNow();
+            }
+          });
+          return this.writing;
         }
         /** Nome único de quarentena para o principal; nunca coincide com arquivo existente. */
         async _quarantineName() {
@@ -611,41 +619,48 @@
           for (let i = 1; await this.fs.exists(name); i++) name = base + "-" + i + ".json";
           return name;
         }
+        /** Só é seguro gravar direto sobre o principal se ele não existe ou é válido e foi lido sem falha. */
+        async _canOverwriteMain() {
+          if (this.loadFailed && this.mainIsOurs) return true;
+          const m = await this._inspect(MAIN);
+          return m.state === "absent" || m.state === "valid" && !this.loadFailed;
+        }
         async _write() {
           if (!this.getData) return;
-          let text;
-          let promotionStarted = false;
+          const text = JSON.stringify(Object.assign({ savedAt: Date.now() }, this.getData()));
+          let stage = "tmp";
           try {
-            text = JSON.stringify(Object.assign({ savedAt: Date.now() }, this.getData()));
             await this.fs.write(TMP, text);
             const check = await this.fs.read(TMP);
             if (check !== text) throw new Error("verifica\xE7\xE3o do arquivo tempor\xE1rio falhou");
-            const main = await this._inspect(MAIN);
-            if (main.state === "unreadable") throw new Error("arquivo principal temporariamente ilegível");
-            if (main.state !== "absent") {
-              const canBackUp = main.state === "valid" && (!this.loadFailed || this.mainIsOurs);
-              const target = canBackUp ? BAK : await this._quarantineName();
-              if (await this.fs.rename(MAIN, target) === false) {
-                throw new Error("não foi possível preservar o arquivo principal");
+            stage = "main";
+            if (!(this.loadFailed && this.mainIsOurs)) {
+              const m = await this._inspect(MAIN);
+              if (m.state === "valid" && !this.loadFailed) {
+                await this.fs.rename(MAIN, BAK);
+              } else if (m.state !== "absent" || this.loadFailed) {
+                if (await this.fs.exists(MAIN)) {
+                  stage = "quarantine";
+                  await this.fs.rename(MAIN, await this._quarantineName());
+                  stage = "main";
+                }
               }
             }
-            promotionStarted = true;
             if (await this.fs.rename(TMP, MAIN) === false) throw new Error("TMP ausente na troca");
+            this.mainIsOurs = true;
+            this.lastError = null;
           } catch (e) {
             this.lastError = e;
-            if (!promotionStarted) return;
+            if (stage === "quarantine") return;
             try {
-              // O temporário já foi verificado e um principal existente foi preservado.
-              if (await this.fs.exists(MAIN)) return;
+              if (!await this._canOverwriteMain()) return;
               await this.fs.write(MAIN, text);
-              if (await this.fs.read(MAIN) !== text) throw new Error("verificação da gravação direta falhou");
+              this.mainIsOurs = true;
+              this.lastError = null;
             } catch (e2) {
               this.lastError = e2;
-              return;
             }
           }
-          this.mainIsOurs = true;
-          this.lastError = null;
         }
       };
       module.exports = { Persistence, uxpFolderAdapter, FILES: { MAIN, TMP, BAK } };
@@ -689,8 +704,7 @@
             return { path: str(project.path), name: str(project.name), guid: str(project.guid), _project: project };
           } catch (e) {
             this.diag.errors++;
-            // undefined distingue uma leitura interrompida de um projeto fechado.
-            return undefined;
+            return null;
           }
         }
         /**
@@ -890,7 +904,6 @@
           this.toast = null;
           this.menuOpen = false;
           this.cardKey = null;
-          this.cardGeneration = 0;
           this._slotCard = null;
           this._slotKey = null;
           this._unwatch = null;
@@ -1095,7 +1108,6 @@
         openCard(name) {
           this.menuOpen = false;
           this.card = name;
-          this.cardGeneration++;
           this._slotCard = null;
           this.cardKey = this.api.view().key;
           if (name === "ajustar") this.form = { mode: "adicionar", h: "", m: "", focus: "h" };
@@ -1153,16 +1165,14 @@
           toggleClass(this.moreBtn, "on", this.menuOpen);
           this.moreBtn.setAttribute("aria-expanded", String(this.menuOpen));
           toggleClass(this.root, "menu-aberto", this.menuOpen);
-          const closeStaleCard = this.card && (semProjeto || v.key !== this.cardKey);
-          const restoreFocus = closeStaleCard && this.slot.contains(this.doc.activeElement);
-          if (closeStaleCard) this.card = null;
+          if (semProjeto && this.card) this.card = null;
+          if (this.card && v.key !== this.cardKey) this.card = null;
           toggleClass(this.root, "detalhe", Boolean(this.card || this.toast));
           toggleClass(this.root, "cartao", Boolean(this.card));
           this._renderMenu(v);
           if (this.card === "ajustar" && this._slotCard === "ajustar" && this._slotKey === v.key) this._refreshAdjust();
           else this._renderSlot(v);
           this.update();
-          if (restoreFocus) this.moreBtn.focus();
         }
         _buildMenu() {
           const d = this.doc, menu = el(d, "div", "dt-menu hidden");
@@ -1360,28 +1370,18 @@
           add(c, el(d, "div", "dt-nota", "UTF-8 \xB7 separado por ponto e v\xEDrgula"));
           const actions = el(d, "div", "dt-actions");
           add(actions, asButton(el(d, "div", "dt-btn texto", "Cancelar"), null, () => this._closeCard()));
-          const saveButton = this.exportSaveButton = asButton(el(d, "div", "dt-btn cinza", "Salvar CSV\u2026"), null, async () => {
-            if (this._exporting) return;
-            const generation = this.cardGeneration;
-            this._exporting = true;
-            saveButton.setAttribute("aria-disabled", "true");
-            let result;
-            try {
-              result = await this.api.exportCsv();
-            } catch (e) {
-              result = { error: true };
-            } finally {
-              this._exporting = false;
-              this.exportSaveButton.setAttribute("aria-disabled", "false");
+          add(actions, asButton(el(d, "div", "dt-btn cinza", "Salvar CSV\u2026"), null, async () => {
+            const r = await this.api.exportCsv();
+            if (r && r.ok) {
+              this.card = null;
+              this.toast = { text: "Relat\xF3rio salvo", until: Date.now() + 6e3 };
+            } else if (r && r.error) {
+              this.toast = { text: "N\xE3o foi poss\xEDvel salvar o arquivo", until: Date.now() + 8e3 };
+              this.card = null;
             }
-            if (!result || !result.ok && !result.error) return;
-            const message = result.ok ? "Relat\xF3rio salvo" : "N\xE3o foi poss\xEDvel salvar o arquivo";
-            this.toast = { text: message, until: Date.now() + 6e3 };
-            if (this.card === "exportar" && this.cardGeneration === generation) this._closeCard();
-            else if (!this.card) this.render();
-          });
-          saveButton.setAttribute("aria-disabled", String(Boolean(this._exporting)));
-          add(actions, saveButton);
+            this.render();
+            if (!this.card) this.moreBtn.focus();
+          }));
           add(c, actions);
           return c;
         }
@@ -1544,10 +1544,6 @@
       }
       async function refreshOnce() {
         const info = await app.bridge.activeProjectInfo();
-        if (info === undefined) {
-          note("leitura do projeto temporariamente indisponível");
-          return;
-        }
         const prev = app.counter.key ? { key: app.counter.key, guid: app.counter.guid } : null;
         const resolved = identity.resolve(info, prev, app.counter.data.projects);
         const changed = resolved.key !== app.counter.key;
@@ -1680,11 +1676,10 @@
               });
             },
             destroy() {
-              if (app.counter) app.counter.flush();
-              stop();
-              if (app.bridge) app.bridge.unwatchTracks();
-              if (app.panel) app.panel.destroy();
-              if (app.persistence) return app.persistence.saveNow();
+              if (app.counter) {
+                app.counter.flush();
+                return app.persistence.saveNow();
+              }
             }
           },
           panels: {

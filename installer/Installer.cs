@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -11,74 +11,68 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Instalador do Dynamic Time")]
-[assembly: AssemblyDescription("Dynamic Time 1.0.0 responsivo - revisão 2 para Premiere Pro")]
+[assembly: AssemblyDescription("Dynamic Time 1.0.1 para Premiere Pro")]
 [assembly: AssemblyProduct("Dynamic Time")]
 [assembly: AssemblyCompany("Dynamic Time")]
 [assembly: AssemblyCopyright("Copyright 2026 Dynamic Time")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.2")]
-[assembly: AssemblyInformationalVersion("1.0.0 responsivo - revisão 2")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyInformationalVersion("1.0.1")]
 
 internal static class Installer
 {
-    private const string Title = "Instalar Dynamic Time 1.0.0 responsivo - revisão 2";
+    internal const string Title = "Instalar Dynamic Time 1.0.1";
     private const string PluginId = "com.dynamic.time";
-    private const string PluginVersion = "1.0.0";
-    private const string PluginDirectory = "com.dynamic.time_1.0.0";
+    internal const string PluginVersion = "1.0.1";
+    private const string PreviousVersion = "1.0.0";
+    private const string PluginDirectory = PluginId + "_" + PluginVersion;
+    private const string PreviousDirectory = PluginId + "_" + PreviousVersion;
 
     [STAThread]
     private static int Main(string[] args)
     {
-        bool isolated = args.Length == 2 && args[0] == "--test-root";
-        try
+        if (args.Length != 0)
         {
-            if (!isolated && args.Length != 0)
-                throw new InvalidOperationException("Argumentos inválidos.");
-
-            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            string agent;
-            if (isolated)
+            if (args.Length != 2 || args[0] != "--test-root") return 2;
+            try
             {
-                appData = Path.GetFullPath(args[1]);
-                RequirePlainDirectory(appData);
-                if (!File.Exists(Path.Combine(appData, ".dynamic-time-test-root")))
+                string testRoot = Path.GetFullPath(args[1]);
+                RequirePlainDirectory(testRoot);
+                if (!File.Exists(Path.Combine(testRoot, ".dynamic-time-test-root")))
                     throw new InvalidOperationException("Pasta de teste sem marcador.");
-                agent = Path.Combine(appData, "FakeAdobeAgent.exe");
+                Console.WriteLine(InstallWithLock(testRoot, true));
+                return 0;
             }
-            else
+            catch (Exception error)
             {
-                if (String.IsNullOrEmpty(appData))
-                    throw new InvalidOperationException("A pasta AppData do usuário não está disponível.");
-                agent = FindAdobeAgent();
-                if (MessageBox.Show(
-                    "Instalar ou atualizar o painel Dynamic Time no perfil atual?\n\n" +
-                    "O histórico fica na pasta de dados do Adobe UXP. Feche o Premiere Pro antes de instalar.",
-                    Title, MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK)
-                    return 0;
-                EnsurePremiereClosed();
-            }
-
-            using (var mutex = new Mutex(false, @"Local\DynamicTimeResponsiveInstaller"))
-            {
-                if (!mutex.WaitOne(0))
-                    throw new InvalidOperationException("Já existe outra instalação do Dynamic Time em andamento.");
-                try
-                {
-                    string result = Install(appData, agent, isolated);
-                    if (!isolated)
-                        MessageBox.Show(result, Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    return 0;
-                }
-                finally { mutex.ReleaseMutex(); }
+                Console.Error.WriteLine(error.Message);
+                return 1;
             }
         }
-        catch (Exception error)
+
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        using (var wizard = new Wizard(() => InstallWithLock(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), false)))
+            Application.Run(wizard);
+        return 0;
+    }
+
+    private static string InstallWithLock(string appData, bool isolated)
+    {
+        if (String.IsNullOrEmpty(appData))
+            throw new InvalidOperationException("A pasta AppData do usuário não está disponível.");
+        if (!isolated) EnsurePremiereClosed();
+        string agent = isolated ? Path.Combine(appData, "FakeAdobeAgent.exe") : FindAdobeAgent();
+        using (var mutex = new Mutex(false, @"Local\DynamicTimeResponsiveInstaller"))
         {
-            if (isolated)
-                Console.Error.WriteLine(error.Message);
-            else
-                MessageBox.Show(error.Message, Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return 1;
+            bool ownsMutex;
+            try { ownsMutex = mutex.WaitOne(0); }
+            catch (AbandonedMutexException) { ownsMutex = true; }
+            if (!ownsMutex)
+                throw new InvalidOperationException("Já existe outra instalação do Dynamic Time em andamento.");
+            try { return Install(appData, agent, isolated); }
+            finally { mutex.ReleaseMutex(); }
         }
     }
 
@@ -87,80 +81,135 @@ internal static class Installer
         string uxp = Path.Combine(appData, "Adobe", "UXP");
         string external = Path.Combine(uxp, "Plugins", "External");
         string target = Path.Combine(external, PluginDirectory);
-        if (Directory.Exists(external))
-        {
-            RequirePlainDirectory(external);
-            CheckForDuplicate(external);
-        }
-        if (Directory.Exists(target))
+        string previous = Path.Combine(external, PreviousDirectory);
+        foreach (string directory in new[] { appData, Path.Combine(appData, "Adobe"), uxp,
+                                              Path.Combine(uxp, "Plugins"), external })
+            if (Directory.Exists(directory)) RequirePlainDirectory(directory);
+
+        if (Directory.Exists(external)) CheckForDuplicate(external, true);
+        bool hasTarget = Directory.Exists(target);
+        bool hasPrevious = Directory.Exists(previous);
+        if (hasTarget && hasPrevious)
+            throw new InvalidOperationException("Há duas versões ativas do Dynamic Time. Nenhuma pasta foi alterada.");
+        if (hasTarget)
         {
             RequirePlainDirectory(target);
-            ValidateInstalledIdentity(target);
+            ValidateInstalledIdentity(target, PluginVersion);
         }
+        if (hasPrevious)
+        {
+            RequirePlainDirectory(previous);
+            ValidateInstalledIdentity(previous, PreviousVersion);
+        }
+        if (!hasTarget && !File.Exists(agent))
+            throw new InvalidOperationException("Instale ou abra o Adobe Creative Cloud para registrar o painel e tente novamente.");
 
         byte[] package = ReadPayload();
         string backups = Path.Combine(uxp, "DynamicTimeBackups");
         Directory.CreateDirectory(backups);
         RequirePlainDirectory(backups);
-        RecoverInterruptedUpdate(backups, external, target);
         string transaction = Path.Combine(backups, "update-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(transaction);
         string stage = Path.Combine(transaction, "stage");
-        string old = Path.Combine(transaction, PluginDirectory);
         string ccx = Path.Combine(transaction, "DynamicTime.ccx");
-        string pending = Path.Combine(transaction, "update.pending");
 
         try
         {
             Directory.CreateDirectory(stage);
             ExtractPayload(package, stage);
             if (!isolated) EnsurePremiereClosed();
-            if (!Directory.Exists(target))
+
+            if (hasTarget)
             {
-                if (!File.Exists(agent))
-                    throw new InvalidOperationException(
-                        "Instale o Adobe Creative Cloud para registrar o painel na primeira instalação.");
-                File.WriteAllBytes(ccx, package);
-                RunAdobeAgent(agent, ccx, external, target, stage);
-                return "Dynamic Time instalado. Abra o Premiere Pro e procure o painel no menu Janela.";
+                if (FilesMatch(stage, target))
+                    return "O Dynamic Time 1.0.1 já está instalado.";
+                ReplaceFiles(target, stage, Path.Combine(transaction, PluginDirectory));
+                return "Os arquivos do Dynamic Time 1.0.1 foram reparados. O histórico foi preservado.";
             }
 
-            CheckForDuplicate(external);
-            RequirePlainDirectory(target);
-            ValidateInstalledIdentity(target);
-            if (FilesMatch(stage, target))
-                return "O Dynamic Time responsivo já está instalado.";
+            string savedPrevious = Path.Combine(transaction, PreviousDirectory);
+            if (hasPrevious) CopyPluginDirectory(previous, savedPrevious);
+            File.WriteAllBytes(ccx, package);
 
-            ValidateBackupSource(target);
-            WriteUpdateMarker(pending);
-            Directory.Move(target, old);
             try
             {
-                Directory.Move(stage, target);
+                RunAdobeAgent(agent, ccx, target, stage);
+                RequirePlainDirectory(target);
+                ValidateInstalledIdentity(target, PluginVersion);
+                if (hasPrevious && Directory.Exists(previous))
+                {
+                    RequirePlainDirectory(previous);
+                    ValidateInstalledIdentity(previous, PreviousVersion);
+                    Directory.Move(previous, Path.Combine(transaction, "copia-anterior-retirada"));
+                }
+                CheckForDuplicate(external, false);
             }
-            catch (Exception installError)
+            catch (Exception error)
             {
-                try { Directory.Move(old, target); }
-                catch (Exception restoreError)
+                try
+                {
+                    if (Directory.Exists(target))
+                    {
+                        RequirePlainDirectory(target);
+                        Directory.Move(target, Path.Combine(transaction, "instalacao-incompleta"));
+                    }
+                    if (hasPrevious)
+                    {
+                        if (Directory.Exists(previous))
+                        {
+                            RequirePlainDirectory(previous);
+                            Directory.Move(previous, Path.Combine(transaction, "estado-apos-agente"));
+                        }
+                        Directory.Move(savedPrevious, previous);
+                    }
+                }
+                catch (Exception recoveryError)
                 {
                     throw new InvalidOperationException(
-                        "A instalação foi interrompida. A cópia anterior continua em:\n" + old, restoreError);
+                        "Falha ao recuperar os arquivos automaticamente. Pasta de recuperação:\n" +
+                        transaction + "\n\n" + recoveryError.Message, error);
                 }
-                File.Delete(pending);
-                throw new InvalidOperationException(
-                    "A atualização não foi concluída. A instalação anterior foi restaurada.", installError);
+                string recovery = hasPrevious ? "\nOs arquivos da versão 1.0.0 foram restaurados." : "";
+                throw new InvalidOperationException(error.Message + recovery, error);
             }
-            File.Delete(pending);
-            return "Dynamic Time atualizado. O histórico não foi modificado.\n\n" +
-                   "Cópia da instalação anterior:\n" + old;
+
+            return hasPrevious
+                ? "Dynamic Time atualizado para 1.0.1. O histórico foi preservado.\nCópia anterior: " + savedPrevious
+                : "Dynamic Time 1.0.1 instalado.";
         }
-        finally
+        finally { TryCleanup(ccx, stage, transaction); }
+    }
+
+    private static void ReplaceFiles(string target, string stage, string backup)
+    {
+        Directory.Move(target, backup);
+        try { Directory.Move(stage, target); }
+        catch
         {
-            TryCleanup(ccx, stage, transaction);
+            try { Directory.Move(backup, target); }
+            catch (Exception error)
+            {
+                throw new InvalidOperationException("A cópia anterior pode ser recuperada em:\n" + backup, error);
+            }
+            throw;
         }
     }
 
-    private static void RunAdobeAgent(string agent, string ccx, string external, string target, string stage)
+    private static void CopyPluginDirectory(string source, string destination)
+    {
+        RequirePlainDirectory(source);
+        Directory.CreateDirectory(destination);
+        foreach (string file in Directory.EnumerateFiles(source))
+        {
+            if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidOperationException("A instalação anterior contém um arquivo redirecionado.");
+            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+        }
+        foreach (string directory in Directory.EnumerateDirectories(source))
+            CopyPluginDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
+    }
+
+    private static void RunAdobeAgent(string agent, string ccx, string target, string stage)
     {
         var start = new ProcessStartInfo(agent, "/install \"" + ccx + "\"")
         {
@@ -178,33 +227,29 @@ internal static class Installer
         for (int i = 0; i < 20 && !FilesMatch(stage, target); i++)
             Thread.Sleep(500);
         if (!FilesMatch(stage, target))
-        {
-            bool targetExists = Directory.Exists(target);
-            throw new InvalidOperationException(targetExists
-                ? "O agente da Adobe terminou, mas os arquivos instalados não correspondem ao pacote. A pasta criada ou mantida pela Adobe não foi alterada. Verifique o Creative Cloud antes de tentar novamente."
-                : "O agente da Adobe terminou sem criar a pasta do plugin. Nenhum arquivo ativo foi encontrado. Verifique o Creative Cloud antes de tentar novamente.");
-        }
-        CheckForDuplicate(external);
+            throw new InvalidOperationException(
+                "O agente da Adobe não confirmou os arquivos instalados. Verifique o Creative Cloud.");
     }
 
-    private static void CheckForDuplicate(string external)
+    private static void CheckForDuplicate(string external, bool allowPrevious)
     {
         bool hasOther = Directory.EnumerateDirectories(external)
             .Select(Path.GetFileName)
             .Any(name => name.StartsWith(PluginId + "_", StringComparison.OrdinalIgnoreCase)
-                      && !name.Equals(PluginDirectory, StringComparison.OrdinalIgnoreCase));
+                      && !name.Equals(PluginDirectory, StringComparison.OrdinalIgnoreCase)
+                      && !(allowPrevious && name.Equals(PreviousDirectory, StringComparison.OrdinalIgnoreCase)));
         if (hasOther)
             throw new InvalidOperationException(
                 "Foi encontrada outra versão do Dynamic Time na pasta de plugins ativos. Nenhuma cópia foi alterada.");
     }
 
-    private static void ValidateInstalledIdentity(string path)
+    private static void ValidateInstalledIdentity(string path, string expectedVersion)
     {
         string json = File.ReadAllText(Path.Combine(path, "manifest.json"));
         var manifest = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
         object id, version;
         if (!manifest.TryGetValue("id", out id) || !Equals(id, PluginId) ||
-            !manifest.TryGetValue("version", out version) || !Equals(version, PluginVersion))
+            !manifest.TryGetValue("version", out version) || !Equals(version, expectedVersion))
             throw new InvalidOperationException("A pasta de destino pertence a outra instalação.");
     }
 
@@ -221,7 +266,7 @@ internal static class Installer
         {
             if (processes.Length > 0)
                 throw new InvalidOperationException(
-                    "O Premiere Pro está aberto. Pause a contagem, feche o Premiere quando for conveniente e execute novamente.");
+                    "O Premiere Pro está aberto. Pause a contagem, feche o Premiere e clique em Tentar novamente.");
         }
         finally
         {
@@ -277,108 +322,6 @@ internal static class Installer
             if (files.Count != 0)
                 throw new InvalidDataException("Há arquivos ausentes no pacote do plugin.");
         }
-    }
-
-    private static void WriteUpdateMarker(string marker)
-    {
-        using (var stream = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-        using (var writer = new StreamWriter(stream))
-        {
-            writer.WriteLine(PluginId);
-            writer.WriteLine(PluginDirectory);
-            writer.Flush();
-            stream.Flush(true);
-        }
-    }
-
-    private static void RecoverInterruptedUpdate(string backups, string external, string target)
-    {
-        if (!Directory.Exists(backups)) return;
-        RequirePlainDirectory(backups);
-        foreach (string transaction in Directory.EnumerateDirectories(backups, "update-*"))
-        {
-            RequirePlainDirectory(transaction);
-            string marker = Path.Combine(transaction, "update.pending");
-            if (!File.Exists(marker)) continue;
-            string[] contents = File.ReadAllLines(marker);
-            if (contents.Length != 2 || contents[0] != PluginId || contents[1] != PluginDirectory)
-                throw new InvalidDataException("O marcador de atualização não pôde ser validado. Nenhum arquivo foi movido.");
-            string old = Path.Combine(transaction, PluginDirectory);
-            bool hasOld = Directory.Exists(old);
-            bool hasTarget = Directory.Exists(target);
-            if (hasOld && !hasTarget)
-            {
-                RequirePlainDirectory(old);
-                ValidateBackupSource(old);
-                Directory.CreateDirectory(external);
-                RequirePlainDirectory(external);
-                Directory.Move(old, target);
-                File.Delete(marker);
-                throw new InvalidOperationException("Uma atualização interrompida foi recuperada. Execute novamente para aplicar a revisão.");
-            }
-            if (hasOld && hasTarget)
-            {
-                RequirePlainDirectory(target);
-                ValidateInstalledIdentity(target);
-                ValidatePayloadShape(target);
-                File.Delete(marker);
-                continue;
-            }
-            if (!hasOld && hasTarget)
-            {
-                RequirePlainDirectory(target);
-                ValidateInstalledIdentity(target);
-                ValidatePayloadShape(target);
-                File.Delete(marker);
-                continue;
-            }
-            throw new InvalidDataException("A atualização anterior está incompleta. A cópia de recuperação não foi encontrada.");
-        }
-    }
-
-    private static void ValidateBackupSource(string path)
-    {
-        RequirePlainDirectory(path);
-        ValidateInstalledIdentity(path);
-        ValidatePayloadShape(path);
-    }
-
-    private static void ValidatePayloadShape(string path)
-    {
-        var expected = new HashSet<string>(PayloadInfo.Names, StringComparer.OrdinalIgnoreCase);
-        RequirePlainDirectory(path);
-        string assets = Path.Combine(path, "assets");
-        string icons = Path.Combine(path, "icons");
-        if (Directory.Exists(assets)) RequirePlainDirectory(assets);
-        if (Directory.Exists(icons)) RequirePlainDirectory(icons);
-        if (!File.Exists(Path.Combine(assets, "hourglass.svg")))
-            expected.Remove("assets/hourglass.svg");
-        foreach (string file in Directory.EnumerateFiles(path, "*", SearchOption.TopDirectoryOnly))
-            RemoveExpectedFile(path, file, expected);
-        foreach (string directory in new[] { assets, icons })
-        {
-            if (!Directory.Exists(directory)) continue;
-            foreach (string file in Directory.EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly))
-                RemoveExpectedFile(path, file, expected);
-        }
-        if (expected.Count != 0)
-            throw new InvalidDataException("A cópia de recuperação está incompleta.");
-        foreach (string relative in PayloadInfo.Names)
-        {
-            if (relative == "assets/hourglass.svg" && !File.Exists(Path.Combine(path, relative))) continue;
-            string entry = Path.Combine(path, relative);
-            if (!File.Exists(entry) || (File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("A cópia de recuperação não contém um payload completo e regular.");
-        }
-    }
-
-    private static void RemoveExpectedFile(string root, string file, HashSet<string> expected)
-    {
-        if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
-            throw new InvalidDataException("A cópia de recuperação contém um ponto de redirecionamento.");
-        string relative = file.Substring(root.Length + 1).Replace(Path.DirectorySeparatorChar, '/');
-        if (!expected.Remove(relative))
-            throw new InvalidDataException("A cópia de recuperação contém arquivos inesperados.");
     }
 
     private static bool FilesMatch(string expected, string actual)
