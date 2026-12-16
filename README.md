@@ -1,35 +1,51 @@
-# Dynamic Time
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="plugin/assets/logo.svg">
+    <img alt="Dynamic Time" src="docs/imagens/logo-claro.svg" width="244">
+  </picture>
+  <p><strong>Acompanhe o tempo de edição de cada projeto.</strong></p>
+  <p><a href="https://github.com/eusouored/dynamic-time/releases/tag/v1.0.0"><strong>Ver a versão 1.0.0</strong></a> · <a href="https://github.com/eusouored/dynamic-time/releases">Todas as versões</a></p>
+  <p>Adobe Premiere Pro para Windows · versão mínima declarada: 25.6</p>
+</div>
 
-Painel para acompanhar o tempo de edição por projeto no Adobe Premiere Pro. Exibe o total acumulado, permite iniciar, pausar e retomar a contagem e exporta relatórios CSV.
+O Dynamic Time é um painel UXP que conta o tempo do projeto ativo salvo no Premiere. Ele mostra o total acumulado e o tempo da sessão, com histórico no armazenamento local do plugin.
 
-**Status do projeto.** Código em revisão final antes da publicação. O manifesto permanece em 1.0.0. Este pacote inclui o código do instalador para Windows, e uma versão executável correspondente ainda está pendente.
+- **Contagem.** Inicie, pause e retome pelo painel. Quando o plugin deixa de detectar atividade pelo intervalo configurado no código, entra em estado de inatividade.
+- **Histórico e ajustes.** Consulte os totais por dia, incluindo tempo trabalhado, pausas e ajustes manuais. O menu também tem a opção de desfazer ajuste e de exportar o relatório em CSV.
+- **Painel responsivo.** O painel reorganiza os controles quando fica baixo ou estreito. No menor formato, só o cronômetro fica visível. Amplie o painel para voltar aos controles.
 
-## Uso
+## Interface
 
-- O painel identifica o projeto ativo salvo e guarda o tempo no armazenamento local do Adobe UXP. O histórico inclui tempo trabalhado, pausas e ajustes manuais, com totais por dia.
-- Use **Iniciar**, **Pausar** e **Retomar**. O menu reúne ações de ajuste, desfazer, relatório e exportação. A contagem entra em estado de inatividade quando o painel deixa de detectar atividade pelo período configurado no código.
-- Em proporções baixas, o painel reorganiza os controles. No menor formato fica só o cronômetro. Amplie o painel para acessar novamente as ações. A área de encaixe efetiva depende do Premiere.
-- O CSV pode incluir nome e caminho do projeto. Trate o arquivo exportado e o armazenamento UXP como dados locais potencialmente particulares.
+<div align="center">
+  <img src="docs/imagens/painel-normal.png" width="360" alt="Painel normal do Dynamic Time com Projeto Demonstração, estado Contando, total de 01:23:52 e botão Pausar">
+  <p><sub>Painel normal · 360 × 300 px</sub></p>
+  <img src="docs/imagens/painel-compacto.png" width="486" alt="Painel compacto em uma linha com nome do projeto, estado, cronômetro, botão Pausar e menu">
+  <p><sub>Painel compacto · 486 × 105 px</sub></p>
+</div>
 
-## Requisitos
+Capturas reais do painel da versão 1.0.0 renderizado no Chrome com o UXP simulado e dados fictícios. As dimensões mostram a área interna do painel. O tamanho mínimo de encaixe depende do Premiere.
 
-| Finalidade | Requisito |
-|---|---|
-| Executar o painel | Adobe Premiere Pro no Windows. O manifesto declara mínimo 25.6. A validação nativa desta revisão segue pendente. |
-| Gerar JavaScript e CSS | Python 3. Os scripts de build usam a biblioteca padrão. |
-| Testes unitários | Node.js em uma versão LTS atualizada com `node:test`. |
-| Testes no navegador | Chrome local e Playwright para Python. Pillow é opcional na comparação de imagens. |
-| Compilar o instalador de teste | Windows e compilador do .NET Framework. Uma primeira instalação real depende do agente Adobe instalado pelo Creative Cloud. |
+## Instalação
 
-## Estrutura e build
+As [versões no GitHub](https://github.com/eusouored/dynamic-time/releases) oferecem o código-fonte. Se você recebeu o instalador de teste, pause a contagem e feche o Premiere antes de executá-lo. Depois de reabrir o aplicativo, acesse **Janela → Plugins UXP → Dynamic Time**. [Como instalar plugins UXP no Premiere](https://developer.adobe.com/premiere-pro/uxp/plugins/distribution/install/)
 
-| Caminho | Conteúdo |
-|---|---|
-| `plugin/` | Painel UXP, manifesto, CSS e JavaScript gerados e recursos visuais. |
-| `src/` | Seções editáveis de núcleo, plataforma, interface e entrada. |
-| `styles.tokens.css` e `palette.json` | Estilos e paleta compilados para o painel. |
-| `tests/` | Testes de persistência, interação, regressão, edição simulada e estresse. |
-| `installer/` | Código do instalador para Windows e agente Adobe de teste. |
+O manifesto declara Premiere Pro 25.6 ou posterior. Os fluxos de contagem, persistência e interface foram exercitados no Chrome com o UXP simulado. A instalação, o encaixe e os eventos nativos ainda estão em validação no Premiere.
+
+## Como funciona
+
+| Parte | Função |
+| --- | --- |
+| `plugin/` | Painel UXP, manifesto e recursos. |
+| `src/` | Contagem, persistência, integração com o Premiere e interface. |
+| `styles.tokens.css` e `palette.json` | Estilos e paleta usados para gerar o CSS do painel. |
+| `tests/` | Testes de persistência, interface simulada e estresse. |
+| `installer/` | Código do instalador para Windows e agente Adobe simulado para testes. |
+
+O armazenamento UXP e os relatórios ficam locais. O CSV pode incluir o nome e o caminho do projeto, então revise o arquivo antes de compartilhá-lo.
+
+## Desenvolvimento
+
+Para gerar o JavaScript e o CSS, use Python 3. Os testes unitários usam uma versão LTS do Node.js com `node:test`.
 
 ```powershell
 python build.py
@@ -39,16 +55,10 @@ node --check plugin/main.js
 node --test tests/core.test.cjs
 ```
 
-O build não precisa baixar pacotes. A geração do painel não abre o Premiere nem lê os dados dele.
+Para testes em navegador, use Chrome e Playwright para Python. Pillow é opcional para a comparação visual. A compilação do instalador de teste exige Windows e o compilador do .NET Framework. A primeira instalação real depende do agente Adobe instalado pelo Creative Cloud. Veja [desenvolvimento e testes](docs/DESENVOLVIMENTO.md).
 
-## Teste, instalação e privacidade
+## Licenças e créditos
 
-As regressões imitam a API do Premiere no Chrome usando dados fictícios. O navegador exercita o JavaScript e o CSS do painel. O encaixe, eventos e diálogo de arquivos do host ainda dependem de teste no Premiere. Consulte [desenvolvimento e testes](docs/DESENVOLVIMENTO.md) para os comandos, a validação isolada do instalador e os limites.
+O código é disponibilizado sob [MIT + Commons Clause 1.0](LICENSE). O logo, a ampulheta e os ícones têm autorização de distribuição separada. Consulte [créditos e dependências](docs/TERCEIROS.md) e [segurança](SECURITY.md).
 
-O instalador da Revisão 2 antecede este código. Uma instalação limpa, quando houver pacote aprovado, usa o fluxo de CCX do Adobe Creative Cloud. A atualização preserva o ID e o diretório de dados. [Instalação de plugins UXP para Premiere Pro](https://developer.adobe.com/premiere-pro/uxp/plugins/distribution/install/)
-
-## Licenciamento e contribuições
-
-O código usa **MIT com Commons Clause 1.0** e é disponibilizável com acesso ao fonte. A condição restringe a comercialização nos termos definidos em [LICENSE](LICENSE). A distribuição do logo, da ampulheta e dos ícones com o projeto foi autorizada separadamente. Consulte [créditos e dependências](docs/TERCEIROS.md) e [segurança](SECURITY.md).
-
-Para propor uma correção, descreva a versão, o resultado esperado e um caso reproduzível com dados fictícios. Adicione um teste para o comportamento alterado quando a infraestrutura existente permitir.
+Ao propor uma correção, informe a versão, o comportamento esperado e um exemplo reproduzível com dados fictícios. Sempre que possível, inclua um teste para o comportamento alterado.
