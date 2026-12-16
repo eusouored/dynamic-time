@@ -4,8 +4,8 @@
     <img alt="Dynamic Time" src="docs/imagens/logo-claro.svg" width="244">
   </picture>
   <p><strong>Acompanhe o tempo de edição de cada projeto.</strong></p>
-  <p><a href="https://github.com/eusouored/dynamic-time/releases/download/v1.0.2/Instalar-Dynamic-Time-1.0.2.exe"><img alt="Baixar instalador do Dynamic Time 1.0.2 para Windows" src="https://img.shields.io/badge/Baixar_instalador-1.0.2-5FD38D?style=for-the-badge"></a></p>
-  <p><a href="https://github.com/eusouored/dynamic-time/releases/tag/v1.0.2"><strong>Ver a versão 1.0.2</strong></a> · <a href="https://github.com/eusouored/dynamic-time/releases">Todas as versões</a></p>
+  <p><a href="https://github.com/eusouored/dynamic-time/releases/download/v1.0.3/Instalar-Dynamic-Time-1.0.3.exe"><img alt="Baixar instalador do Dynamic Time 1.0.3 para Windows" src="https://img.shields.io/badge/Baixar_instalador-1.0.3-5FD38D?style=for-the-badge"></a></p>
+  <p><a href="https://github.com/eusouored/dynamic-time/releases/tag/v1.0.3"><strong>Ver a versão 1.0.3</strong></a> · <a href="https://github.com/eusouored/dynamic-time/releases">Todas as versões</a></p>
   <p>Adobe Premiere Pro para Windows · versão mínima declarada: 25.6</p>
 </div>
 
@@ -28,7 +28,7 @@ Capturas reais do painel da versão 1.0.0 renderizado no Chrome com o UXP simula
 
 ## Instalação
 
-Baixe o [instalador do Dynamic Time 1.0.2 para Windows](https://github.com/eusouored/dynamic-time/releases/download/v1.0.2/Instalar-Dynamic-Time-1.0.2.exe). Pause a contagem e feche o Premiere antes de executá-lo. Depois de reabrir o aplicativo, acesse **Janela → Plugins UXP → Dynamic Time**. [Como instalar plugins UXP no Premiere](https://developer.adobe.com/premiere-pro/uxp/plugins/distribution/install/)
+Baixe o [instalador do Dynamic Time 1.0.3 para Windows](https://github.com/eusouored/dynamic-time/releases/download/v1.0.3/Instalar-Dynamic-Time-1.0.3.exe). Pause a contagem e feche o Premiere antes de executá-lo. Depois de reabrir o aplicativo, acesse **Janela → Plugins UXP → Dynamic Time**. [Como instalar plugins UXP no Premiere](https://developer.adobe.com/premiere-pro/uxp/plugins/distribution/install/)
 
 O manifesto declara Premiere Pro 25.6 ou posterior. Os fluxos de contagem, persistência e interface foram exercitados no Chrome com o UXP simulado. A instalação, o encaixe e os eventos nativos ainda estão em validação no Premiere.
 
