@@ -66,9 +66,10 @@ def test_layout(browser):
         context.close()
 
 def test_scenarios(browser):
-    names = ["suspension-cenario.js", "visible-gap-cenario.js", "host-error-cenario.js"] if "--suspend-only" in sys.argv else [
-        "play-cenario.js", "simulado-cenario.js", "suspension-cenario.js", "visible-gap-cenario.js", "host-error-cenario.js"
-    ]
+    names = ["suspension-cenario.js", "visible-gap-cenario.js", "host-error-cenario.js",
+             "host-timeout.js", "long-return.js"]
+    if "--suspend-only" not in sys.argv:
+        names.extend(["storage-cenario.js", "report-cenario.js", "play-cenario.js", "simulado-cenario.js"])
     if "--stress" in sys.argv:
         names.append("stress-cenario.js")
     for name in names:

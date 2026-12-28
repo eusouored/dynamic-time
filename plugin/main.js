@@ -543,33 +543,57 @@
           this.loadFailed = false;
           this.mainIsOurs = false;
           this.hasVerifiedTemp = false;
+          this.readBlocked = false;
         }
-        /** Examina um arquivo. state: "absent" | "valid" | "invalid" (existe mas ilegível/forma errada). */
-        async _inspect(name) {
-          let text;
-          try {
-            text = await this.fs.read(name);
-          } catch (e) {
-            let ex = true;
-            try {
-              ex = await this.fs.exists(name);
-            } catch (e2) {
-              ex = true;
+        _validDocument(obj) {
+          const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+          const finite = (v) => (typeof v === "number" || typeof v === "string" && v.trim() !== "") &&
+            Number.isFinite(Number(v));
+          const optionalNumber = (o, k) => o[k] === void 0 || finite(o[k]);
+          if (!plain(obj) || !plain(obj.projects) || !optionalNumber(obj, "savedAt") || !optionalNumber(obj, "version")) return false;
+          for (const p of Object.values(obj.projects)) {
+            if (!plain(p) || !optionalNumber(p, "createdAt")) return false;
+            if (p.days !== void 0 && !plain(p.days)) return false;
+            for (const [key, day] of Object.entries(p.days || {})) {
+              if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
+              if (!plain(day) || !optionalNumber(day, "worked") || !optionalNumber(day, "adjust")) return false;
+              if (day.worked !== void 0 && Number(day.worked) < 0) return false;
+              if (day.pauses !== void 0 && !plain(day.pauses)) return false;
+              for (const k of ["inatividade", "manual", "foco"]) {
+                if (day.pauses && day.pauses[k] !== void 0 && (!finite(day.pauses[k]) || Number(day.pauses[k]) < 0)) return false;
+              }
             }
-            return { state: ex ? "invalid" : "absent", obj: null };
+            if (p.adjustments !== void 0 && !Array.isArray(p.adjustments)) return false;
+            for (const a of p.adjustments || []) {
+              if (!plain(a) || !optionalNumber(a, "at") || !optionalNumber(a, "delta")) return false;
+            }
           }
-          if (text === null || text === void 0) return { state: "absent", obj: null };
-          if (name === TMP && String(text).trim() === "") return { state: "absent", obj: null };
-          try {
-            const obj = JSON.parse(text);
-            const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-            return isObj(obj) && isObj(obj.projects) ? { state: "valid", obj } : { state: "invalid", obj: null };
-          } catch (e) {
-            return { state: "invalid", obj: null };
+          return true;
+        }
+        /** Examina com repetição para separar erro transitório de arquivo inválido. */
+        async _inspect(name) {
+          let lastError = null;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+              const text = await this.fs.read(name);
+              if (text === null || text === void 0 || (name === TMP && String(text).trim() === "")) return { state: "absent", obj: null };
+              try {
+                const obj = JSON.parse(text);
+                return this._validDocument(obj) ? { state: "valid", obj } : { state: "invalid", obj: null };
+              } catch (e) { return { state: "invalid", obj: null }; }
+            } catch (e) { lastError = e; }
           }
+          try { if (!(await this.fs.exists(name))) return { state: "absent", obj: null }; }
+          catch (e) { lastError = e; }
+          return { state: "error", obj: null, error: lastError };
         }
         async load() {
           const m = await this._inspect(MAIN), b = await this._inspect(BAK), t = await this._inspect(TMP);
+          if (m.state === "error" || t.state === "error" || (m.state !== "valid" && b.state === "error")) {
+            this.readBlocked = true;
+            this.loadFailed = true;
+            this.lastError = new Error("Leitura persistente falhou; gravações bloqueadas para preservar os dados.");
+          }
           const at = (x) => Number(x.obj.savedAt) || 0;
           let pick = null;
           if (m.state === "valid") {
@@ -629,6 +653,7 @@
         async _promoteVerifiedTemp() {
           if (!(this.loadFailed && this.mainIsOurs)) {
             const m = await this._inspect(MAIN);
+            if (m.state === "error") throw new Error("Não foi possível verificar o principal; gravação bloqueada.");
             if (m.state === "valid" && !this.loadFailed) {
               if (await this.fs.rename(MAIN, BAK) === false) throw new Error("Principal ausente antes do backup");
             } else if (m.state !== "absent") {
@@ -643,6 +668,10 @@
         }
         async _write() {
           if (!this.getData) return;
+          if (this.readBlocked) {
+            this.lastError = this.lastError || new Error("Gravação bloqueada após erro persistente de leitura.");
+            return;
+          }
           try {
             if (this.hasVerifiedTemp) {
               if ((await this._inspect(TMP)).state !== "valid") throw new Error("TMP de recuperação ilegível");
@@ -846,7 +875,7 @@
           const rate = this.playbackSample && before ? (sample.seconds - before.seconds) / elapsed : 0;
           // Exige três avanços consecutivos próximos de 1x na mesma sequência.
           const matches = this.playbackSample && before && sample.guid === before.guid &&
-            elapsed >= 0.6 && elapsed <= 1.6 && rate >= 0.8 && rate <= 1.2;
+            elapsed >= 0.32 && elapsed <= 3.2 && rate >= 0.8 && rate <= 1.2;
           this.playbackMatches = matches ? this.playbackMatches + 1 : 0;
           return this.playbackMatches >= 3;
         }
@@ -1531,6 +1560,13 @@
             app.timers.push(t);
           };
           every(onTick, TICK_MS);
+          // Entre ticks, consulte apenas projetos que aguardam reprodução.
+          every(() => {
+            const c = app.counter;
+            if (canObservePlayback() && (awaitingPlayback(c) || c.state === S.FOCO)) {
+              return observeReturn(c);
+            }
+          }, TICK_MS / 2);
           every(refreshProject, PROJECT_POLL_MS);
           if (!app.listenersAdded) {
             app.listenersAdded = true;
@@ -1587,7 +1623,46 @@
         }
         return false;
       }
+      // Uma leitura UXP sem resposta não deve travar o próximo ciclo.
+      // A operação nativa pode terminar depois. O resultado vencido é descartado.
+      async function hostRead(request) {
+        let timer;
+        try {
+          return await Promise.race([request, new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error("Tempo de consulta UXP excedido")), 2500);
+          })]);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
       var pollingGeneration = null;
+      async function observeReturn(c) {
+        if (pollingGeneration !== null && pollingGeneration === app.bridge.playheadGen) return;
+        const bridge = app.bridge, generation = bridge.playheadGen, key = c.key;
+        pollingGeneration = generation;
+        try {
+          // A consulta periódica pode coincidir com uma amostra de reprodução.
+          if (refreshing) await refreshing;
+          const current = () => key === c.key && generation === bridge.playheadGen &&
+            canObservePlayback() && projectConfirmed && !refreshing &&
+            (awaitingPlayback(c) || c.state === S.FOCO);
+          if (!current() || !currentProject) return;
+          // Os dois timers podem disparar juntos. Não duplique a mesma amostra.
+          const previous = bridge.playbackSample;
+          if (previous && app.clock.mono() - previous.at < 320) return;
+          if (!await hostRead(bridge.playbackProgressed(currentProject, () => app.clock.mono()))) return;
+          if (generation !== bridge.playheadGen) return;
+          await refreshProject();
+          if (!current()) return;
+          if (awaitingPlayback(c)) uiApi.start();
+          else c.activity();
+        } catch (e) {
+          if (generation === bridge.playheadGen) bridge.resetPlayhead();
+          note("reprodução indisponível; nova leitura no próximo ciclo");
+        } finally {
+          if (pollingGeneration === generation) pollingGeneration = null;
+        }
+      }
       async function onTick() {
         try {
           const c = app.counter;
@@ -1602,28 +1677,23 @@
           }
           if (!canObservePlayback()) {
             c.suspend();
-          } else if (currentProject && projectConfirmed && !refreshing) {
+          } else if (awaitingPlayback(c) || c.state === S.FOCO) {
+            await observeReturn(c);
+          } else if (currentProject && projectConfirmed && !refreshing &&
+                     (c.state === S.CONTANDO || c.state === S.INATIVO)) {
             const bridge = app.bridge, generation = bridge.playheadGen;
             if (pollingGeneration !== generation) {
-              const key = c.key;
-              const waiting = awaitingPlayback(c);
-              const returning = c.state === S.FOCO;
-              const stillCurrent = () => c.key === key && bridge.playheadGen === generation &&
-                canObservePlayback() && projectConfirmed && !refreshing;
               pollingGeneration = generation;
+              let moved = false;
               try {
-                if (waiting || returning) {
-                  if (await bridge.playbackProgressed(currentProject, () => app.clock.mono()) && stillCurrent()) {
-                    await refreshProject();
-                    if (stillCurrent() && awaitingPlayback(c)) uiApi.start();
-                    else if (stillCurrent() && c.state === S.FOCO) c.activity();
-                  }
-                } else if (c.state === S.CONTANDO || c.state === S.INATIVO) {
-                  if (await bridge.playheadMoved(currentProject) && stillCurrent() && c.state !== S.FOCO) c.activity();
-                }
+                moved = await hostRead(bridge.playheadMoved(currentProject));
+              } catch (e) {
+                if (generation === bridge.playheadGen) bridge.resetPlayhead();
+                note("posição indisponível; nova leitura no próximo ciclo");
               } finally {
                 if (pollingGeneration === generation) pollingGeneration = null;
               }
+              if (moved && bridge.playheadGen === generation && c.state !== S.FOCO) recordActivity();
             }
           }
           if (app.panel) app.panel.update();
@@ -1633,14 +1703,17 @@
       }
       var currentProject = null;
       var projectConfirmed = false;
-      var refreshing = false;
+      var refreshing = null;
       var refreshAgain = false;
-      async function refreshProject() {
+      function refreshProject() {
         if (refreshing) {
           refreshAgain = true;
-          return;
+        } else {
+          refreshing = refreshPending();
         }
-        refreshing = true;
+        return refreshing;
+      }
+      async function refreshPending() {
         try {
           do {
             refreshAgain = false;
@@ -1653,11 +1726,11 @@
             }
           } while (refreshAgain);
         } finally {
-          refreshing = false;
+          refreshing = null;
         }
       }
       async function refreshOnce() {
-        const info = await app.bridge.activeProjectInfo();
+        const info = await hostRead(app.bridge.activeProjectInfo());
         const prev = app.counter.key ? { key: app.counter.key, guid: app.counter.guid } : null;
         const resolved = identity.resolve(info, prev, app.counter.data.projects);
         const changed = resolved.key !== app.counter.key;
@@ -1695,6 +1768,7 @@
           const ps = app.persistence;
           let saveWarning = null;
           if (app.usingMemory) saveWarning = "Sem salvar: modo tempor\xE1rio";
+          else if (ps && ps.readBlocked) saveWarning = "Sem salvar: falha de leitura";
           else if (ps && ps.lastError) saveWarning = "Falha ao salvar";
           else if (ps && ps.loadFailed) saveWarning = "Falha ao ler dados salvos";
           return Object.assign({}, v, { key: app.counter.key, saveWarning,

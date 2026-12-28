@@ -1,0 +1,31 @@
+async () => {
+  const { action, tick, project, assert, saved, counter } = sim;
+  const { uiApi, app } = DynamicTime;
+  action("Iniciar");
+  await tick(25000);
+  action("Pausar");
+  counter("manual", 25000);
+  assert(uiApi.adjustApply("descontar", "", "1").ok, false, "negative total rejected");
+  assert(uiApi.adjustApply("adicionar", "", "1").ok, true, "add one minute");
+  const report = uiApi.report();
+  assert(report.rows.length, 2, "crossed midnight");
+  assert(report.rows[0].accumulated, 20000, "prior day");
+  assert(report.rows[1].accumulated, 85000, "current day");
+  assert(report.totals.total, 85000, "adjusted sum");
+  app.counter.project.name = '=Demo;"A"';
+  const csv = uiApi.csvPreview();
+  assert(csv.includes('"\'=Demo;""A"""'), true, "escaped text cell");
+  assert(csv.includes(";TOTAL;00:00:25;00:00:00;00:00:00;00:00:00;+00:01:00;00:01:25"), true, "CSV total");
+  await project("B");
+  assert(uiApi.undo().ok, false, "no undo on other project");
+  await project("A");
+  assert(uiApi.undo().ok, true, "undo on A");
+  assert(uiApi.undo().ok, false, "no duplicate undo");
+  counter("manual", 25000);
+  await saved();
+  const loaded = await new app.persistence.constructor(app.persistence.fs).load();
+  const a = loaded.data.projects[uiApi.view().key];
+  assert(a.adjustments.length, 0, "undo persisted");
+  assert(a.days["2024-01-02"].adjust, 0, "no residual credit");
+  return { report:true, csv:true, undo:true, reload:true };
+}

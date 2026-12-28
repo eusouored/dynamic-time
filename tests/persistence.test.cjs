@@ -34,11 +34,12 @@ function mockFs(initial = {}) {
     const n = (counts[op].get(key) || 0) + 1;
     counts[op].set(key, n);
     const at = faults[op].get(key);
-    if (at === n) throw new Error(`injected ${op} failure ${key} #${n}`);
+    if (at === n || at === Infinity) throw new Error(`injected ${op} failure ${key} #${n}`);
   };
   return {
     files, faults, counts,
     fail(op, key, nth = 1) { faults[op].set(key, nth); },
+    failAlways(op, key) { faults[op].set(key, Infinity); },
     async read(name) { hit("read", name); return files.has(name) ? files.get(name) : null; },
     async write(name, text) { hit("write", name); files.set(name, text); },
     async rename(from, to) {
@@ -96,6 +97,50 @@ async function main() {
     const p = new Persistence(fsMock); const loaded = await p.load();
     assert.equal(loaded.source, "dados.bak.json");
     assert.deepEqual(JSON.parse(JSON.stringify(loaded.data.projects)), { backup: { label: "backup" } });
+  }],
+  ["invalid numeric total selects backup instead of normalizing to zero", async () => {
+    const broken = JSON.stringify({ savedAt: 9, projects: { main: { days: { "2026-12-20": { worked: "oops", adjust: 0 } } } } });
+    const backup = JSON.stringify({ savedAt: 2, ...data("backup") });
+    const fsMock = mockFs({ "dados.json": broken, "dados.bak.json": backup });
+    const p = new Persistence(fsMock); const loaded = await p.load();
+    assert.equal(loaded.source, "dados.bak.json");
+    assert.deepEqual(JSON.parse(JSON.stringify(loaded.data.projects)), { backup: { label: "backup" } });
+  }],
+  ["transient main read retries and keeps the newer principal", async () => {
+    const newer = JSON.stringify({ savedAt: 9, ...data("newer") });
+    const olderBackup = JSON.stringify({ savedAt: 2, ...data("older") });
+    const fsMock = mockFs({ "dados.json": newer, "dados.bak.json": olderBackup });
+    fsMock.fail("read", "dados.json", 1);
+    const p = new Persistence(fsMock); const loaded = await p.load();
+    assert.equal(loaded.source, "dados.json");
+    assert.deepEqual(JSON.parse(JSON.stringify(loaded.data.projects)), { newer: { label: "newer" } });
+    p.bind(() => data("saved")); await p.saveNow();
+    assert.deepEqual(parsed(fsMock.files.get("dados.bak.json")).projects, { newer: { label: "newer" } });
+    await p.saveNow();
+    assert.deepEqual(parsed(fsMock.files.get("dados.json")).projects, { saved: { label: "saved" } });
+    assert.deepEqual(parsed(fsMock.files.get("dados.bak.json")).projects, { saved: { label: "saved" } },
+      "second rotation must use current recovered state, not the stale pre-retry backup");
+  }],
+  ["persistent main read failure blocks writes and preserves bytes", async () => {
+    const mainBytes = oldMain("newer");
+    const backup = JSON.stringify({ savedAt: 1, ...data("older") });
+    const fsMock = mockFs({ "dados.json": mainBytes, "dados.bak.json": backup });
+    fsMock.failAlways("read", "dados.json");
+    const p = new Persistence(fsMock); await p.load(); p.bind(() => data("replacement"));
+    await p.saveNow(); await p.saveNow();
+    assert(p.lastError);
+    assert.equal(fsMock.files.get("dados.json"), mainBytes);
+    assert.equal(fsMock.files.get("dados.bak.json"), backup);
+  }],
+  ["persistent TMP read failure blocks writes and preserves all files", async () => {
+    const mainBytes = oldMain("newer"), tmpBytes = oldMain("possible-newer");
+    const fsMock = mockFs({ "dados.json": mainBytes, "dados.tmp.json": tmpBytes });
+    fsMock.failAlways("read", "dados.tmp.json");
+    const p = new Persistence(fsMock); await p.load(); p.bind(() => data("replacement"));
+    await p.saveNow();
+    assert(p.lastError);
+    assert.equal(fsMock.files.get("dados.json"), mainBytes);
+    assert.equal(fsMock.files.get("dados.tmp.json"), tmpBytes);
   }],
   ["concurrent saveNow awaits queued latest write", async () => {
     let release;

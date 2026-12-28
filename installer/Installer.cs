@@ -26,7 +26,7 @@ internal static class Installer
     internal const string PluginVersion = PayloadInfo.PluginVersion;
     private const string DirectoryPrefix = PluginId + "_";
     private const string PluginDirectory = DirectoryPrefix + PluginVersion;
-    private static readonly string[] SupportedPreviousVersions = { "1.0.0", "1.0.1", "1.0.2" };
+    private static readonly string[] SupportedPreviousVersions = { "1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4" };
 
     [STAThread]
     private static int Main(string[] args)
